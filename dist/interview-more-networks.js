@@ -1,0 +1,132 @@
+iqExpand(5,"highest",`
+net-layers¦Why are network protocols organized in layers?¦Each layer supplies services to the next through defined interfaces, allowing independent implementation and troubleshooting. Real protocols can cross idealized layer boundaries.
+net-layers¦What is encapsulation when sending an HTTP request?¦Application data is wrapped with transport information, then IP routing information and link framing for a local hop; receivers remove and interpret the corresponding layers.
+net-ip¦What is the difference between IPv4 and IPv6 addresses?¦IPv4 uses 32-bit addresses and IPv6 uses 128-bit addresses with different header and address configuration mechanisms. IPv6 provides a vastly larger address space.
+net-ip¦What is a host route in IPv4 routing?¦A /32 route identifies a single destination address; it is more specific than any broader network prefix and can override broader routes.
+net-ip¦What are private IPv4 addresses used for?¦RFC 1918 ranges support addressing within private networks and are not normally routed on the public Internet. NAT or other connectivity may provide external access.
+net-link¦What is the difference between a switch and a router?¦A typical Ethernet switch forwards frames using learned MAC addresses within a link domain. A router forwards IP packets between networks using routing decisions.
+net-link¦What information is normally stored in an ARP cache?¦Local IPv4 next-hop and link-layer address mappings plus state/expiry metadata. Cache entries can change as neighbors and interfaces change.
+net-routing¦What is an IP routing table?¦It maps destination prefixes to forwarding choices such as next hops and interfaces, normally applying the most specific matching prefix.
+net-transport¦What is the role of a TCP or UDP port?¦A port helps direct transport traffic to the correct application endpoint on a host. Port numbers are independent for separate transport protocols.
+net-tcp¦How does TCP recover from lost segments?¦Sequence and acknowledgement information, loss detection and retransmission let TCP deliver an ordered byte stream while adapting its congestion behavior.
+net-tcp¦What are sequence numbers used for in TCP?¦They identify byte positions within each direction's stream, supporting ordering, acknowledgement, duplicate handling and retransmission.
+net-sockets¦What is the difference between a client socket and a listening socket?¦A listening TCP socket accepts inbound connection requests; accepted and client connected sockets represent specific data communication flows.
+net-dns¦What is a recursive DNS resolver?¦It answers client queries using cache and, when needed, follows DNS delegation or forwards queries to obtain results, unlike an authoritative server serving its zones.
+net-dns¦What is a CNAME record?¦It aliases one DNS name to another canonical name. Resolvers follow the alias to obtain relevant records; DNS imposes restrictions on coexisting records.
+net-http¦What parts make up a typical HTTP request?¦It expresses a method, target, headers and optional content plus protocol-specific framing. HTTP responses include status, headers and optional content.
+net-methods¦What do 2xx, 3xx, 4xx and 5xx HTTP status classes indicate?¦Success, redirection, client-side request-related errors and server-side errors respectively. Interpret concrete codes according to the protocol and API contract.
+net-methods¦How do 401 and 403 HTTP responses differ?¦401 indicates missing or invalid authentication credentials and generally requires a challenge; 403 means the server understands but refuses to fulfill the request.
+net-headers¦What does Content-Type communicate?¦It identifies the media type of a representation, such as application/json. It is different from Accept, which declares acceptable response media types.
+net-tls¦How does a digital certificate assist TLS authentication?¦It binds a public key to identities through signatures and a trust chain. The client validates the server identity and associated certificate requirements.
+net-proxies¦What is a load balancer used for?¦It distributes connections or requests among eligible backends to improve capacity and availability, using configured algorithms, health checks and policies.
+`);
+iqExpand(5,"common",`
+net-layers¦What is the difference between a frame, packet and segment?¦A frame is link-layer transmission data, an IP packet is network-layer data, and a TCP segment is transport-layer data. UDP uses datagrams.
+net-ip¦What is the loopback address?¦IPv4 127.0.0.0/8 and IPv6 ::1 identify local communication; 127.0.0.1 is common. Traffic doesn't reach an ordinary external interface.
+net-ip¦What is a broadcast address in a traditional IPv4 subnet?¦It is the address with all host bits set, targeting the local subnet broadcast domain where supported; special prefix cases have different rules.
+net-link¦What is Ethernet's MTU?¦The maximum IP packet size commonly carried in an Ethernet frame payload is 1500 bytes, though configurations vary.
+net-link¦What is DHCP?¦It dynamically supplies hosts with network configuration such as IP address, prefix, gateway and DNS resolver information using time-limited leases.
+net-routing¦Why does IP use a TTL or hop limit?¦Routers decrement it as packets travel; expired packets are discarded. This limits indefinite circulation due to routing loops.
+net-routing¦What is ICMP used for?¦It carries network-layer diagnostics and control feedback such as echo, unreachable and time-exceeded messages. It is not the same as a TCP or UDP application.
+net-transport¦Is UDP connection-oriented?¦UDP has no protocol-level connection handshake or reliable byte stream. An OS may offer a connected UDP socket for local peer/error handling.
+net-tcp¦What happens when a TCP connection closes gracefully?¦Each peer can close its sending direction with FIN, acknowledged by the other. Both directions may close independently; RST is an abrupt reset.
+net-sockets¦What does bind do for a server socket?¦It associates the socket with a local address and port. listen enables TCP connection acceptance; accept obtains a socket for an established connection.
+net-dns¦What does DNS TTL mean?¦It indicates how long certain DNS records may be cached before refresh under DNS rules. Existing transport connections are a separate concern.
+net-dns¦What is an MX record?¦It specifies mail exchange hosts and preferences for a domain. The exchange host name is then resolved to applicable addresses.
+net-http¦What is an HTTP persistent connection?¦It can carry multiple requests/responses without establishing a new transport connection for each. Reuse reduces setup overhead when protocol and peer support allow.
+net-http¦What is the difference between REST and HTTP?¦HTTP defines a communication protocol. REST is an architectural style with constraints such as stateless interactions and uniform interfaces; HTTP APIs are not automatically RESTful.
+net-methods¦How does 200 OK differ from 201 Created and 204 No Content?¦200 indicates successful handling with semantics depending on method; 201 indicates resource creation; 204 indicates success with no response content.
+net-methods¦What is the difference between 301 and 302 redirects?¦301 indicates a permanent redirect, 302 a temporary one. Historical client behavior may change POST to GET; 307/308 preserve the method.
+net-headers¦What is an Authorization header used for?¦It carries credentials according to an authentication scheme such as Bearer. Servers must validate credentials and authorize the requested action.
+net-tls¦What is the difference between encryption and hashing?¦Encryption is reversible using suitable keys for confidentiality. Cryptographic hashes are one-way digest functions used in integrity and other constructions, not encryption.
+net-proxies¦How does a reverse proxy hide backend details?¦Clients connect to the proxy endpoint, which can select internal upstream addresses and terminate connections. Backend access still requires separate network and application controls.
+net-debug¦What is ping useful for and what can it not prove?¦It tests ICMP echo reachability and round-trip timing when permitted. Failure may be filtering; success doesn't prove application ports or HTTP handlers are healthy.
+`);
+iqExpand(5,"medium",`
+net-layers¦Why do different protocols have different practical maximum payload sizes?¦Headers, framing, transport constraints, path MTU and application budgets limit payloads. Overhead changes as encapsulation adds metadata.
+net-ip¦How many addresses are in an IPv4 /26 prefix?¦There are 64 address values because 32-26=6 host bits. A traditional subnet has 62 ordinary host addresses after network and broadcast reservations.
+net-ip¦What is IPv6 link-local addressing used for?¦Link-local IPv6 addresses commonly use fe80::/10 and support communication within a local link, including neighbor/router discovery; routers do not forward them normally.
+net-link¦How does an Ethernet switch learn MAC addresses?¦It observes source MAC addresses on ingress ports to build forwarding state. Unknown destinations may be flooded within the relevant broadcast domain.
+net-link¦What is a VLAN?¦A virtual LAN separates layer-2 broadcast domains logically, often using 802.1Q tagging. Routing and policy are needed for communication between VLANs.
+net-routing¦Explain longest-prefix matching with default and specific routes.¦A packet chooses the matching route with the greatest prefix length, e.g. /24 over /0. Metrics/policy select among otherwise comparable choices.
+net-routing¦What does traceroute reveal?¦It uses probes with varied TTL/hop limits to elicit responses from forwarding hops. Filtering, load balancing and asymmetric paths can make output incomplete or variable.
+net-transport¦What is TCP MSS?¦Maximum segment size limits TCP data bytes in a segment as negotiated between peers, distinct from link MTU and headers.
+net-tcp¦What is the distinction between advertised receive window and socket receive buffer?¦The buffer stores incoming data; the advertised window communicates available sequence-space acceptance to the sender. Buffer sizing and window updates affect throughput.
+net-tcp¦What is TIME_WAIT and why is it useful?¦It retains closing-connection state for a defined interval, allowing handling of late duplicates and possible final acknowledgement retransmissions before tuple reuse.
+net-sockets¦Why can a socket read return fewer bytes than requested?¦TCP presents a stream; available bytes, buffering and I/O conditions affect each read. Application code must frame messages and handle partial results.
+net-sockets¦What is a connection backlog?¦A listening socket has queues for connection establishment/acceptance with implementation-defined limits. An application must accept promptly and manage capacity.
+net-dns¦What is negative caching in DNS?¦Resolvers may cache certain negative results such as nonexistent names or absent record types according to DNS rules, avoiding repeated upstream queries.
+net-http¦Why should an API publish its supported media types?¦Clients can send appropriate Accept and Content-Type headers, parse representations correctly and handle unsupported media or negotiation failure deliberately.
+net-methods¦What is a safe HTTP method?¦Its defined semantics are essentially read-only from the client's perspective, e.g. GET and HEAD. Incidental logging can occur without changing intended semantics.
+net-methods¦What does an HTTP 429 response mean?¦The server considers the client to be sending too many requests under its policy; it may include Retry-After. Respect limits and use controlled retries.
+net-headers¦What is a conditional request with If-Match?¦It requires the current representation to match a supplied strong entity tag under HTTP rules before performing the method, useful to prevent lost updates.
+net-headers¦What is compression via Content-Encoding?¦It describes coding applied to representation bytes, such as gzip or br. Accept-Encoding can express supported encodings; compression doesn't imply encryption.
+net-tls¦What is forward secrecy?¦Past session confidentiality can remain protected if long-term authentication keys are later compromised, when ephemeral key agreement and appropriate protocol assumptions hold.
+net-proxies¦What distinguishes layer-4 and layer-7 load balancing?¦Layer 4 generally forwards based on network/transport information such as addresses and ports; layer 7 understands application protocols such as HTTP routing.
+`);
+iqExpand(5,"underrated",`
+net-layers¦Why does packet capture at one interface not show everything an application sees?¦Encryption hides content, offload can alter capture appearances, traffic may use another interface and captures can drop packets. Capture location matters.
+net-ip¦Why is 0.0.0.0 not an ordinary destination to share with a browser user?¦In server binding it commonly means all IPv4 local interfaces, rather than a specific reachable address. Clients should use the actual hostname or interface address.
+net-ip¦Why can a host with a correct IP address still be unable to reach other networks?¦Its prefix, routes, gateway, link, firewall or NAT may be wrong. A valid local address alone does not establish end-to-end connectivity.
+net-link¦Why will clearing a DNS cache not repair a local ARP problem?¦DNS resolves names to records; ARP resolves a local IPv4 next-hop address to a MAC. They are distinct resolution stages.
+net-link¦Can a local MAC address identify the remote web server across the Internet?¦Normally no. Link-layer addresses belong to local hops and are replaced at routers. IP and application identifiers relate across routed paths.
+net-routing¦Why is a firewall not the same thing as NAT?¦A firewall enforces traffic policies. NAT rewrites addresses/ports and records mappings; although combined in devices, translation is not a complete access policy.
+net-transport¦Why might a UDP-based protocol provide reliable delivery?¦The application or transport built above UDP can add ordering, acknowledgements, retransmission and congestion control; UDP itself does not provide those semantics.
+net-tcp¦Why can a TCP connection be established even though no useful application work happens?¦A kernel or intermediary can complete transport negotiation while the application is overloaded, blocked, not accepting or unable to process requests.
+net-sockets¦Why does connection pooling need idle timeouts and stale-connection handling?¦Servers, NATs and gateways may close idle connections or change paths. Validate or handle failures on reuse, and use bounded reconnect/retry policies.
+net-dns¦Why is a DNS answer with multiple addresses not a guarantee of equal load distribution?¦Client caching, selection, connection reuse and differing backend capacity affect traffic. Address distribution alone does not enforce fairness or health.
+net-http¦Why should a GET endpoint not perform important irreversible changes?¦GET is defined as safe; caches, prefetchers, browsers or crawlers may invoke it. Use an appropriate state-changing method and authentication safeguards.
+net-http¦Does an HTTP response with status 200 prove business success?¦No. The body and application contract matter, and some APIs signal domain failures separately. Validate intended outcomes and schema.
+net-methods¦Why should retry logic distinguish HTTP method semantics from idempotency keys?¦Method idempotency describes intended effects; domain operations can require explicit deduplication. A repeated POST with a robust key may be safe under its contract.
+net-methods¦What is the danger of using a redirect to send a client to an arbitrary URL?¦Unvalidated destinations can enable open redirects and deceptive flows. Constrain allowed destinations and preserve security context deliberately.
+net-headers¦Why shouldn't sensitive tokens be put in query strings?¦URLs may enter logs, history, analytics, caching or referrer metadata. Use appropriate credential mechanisms and avoid unnecessary retention or exposure.
+net-headers¦Why does setting SameSite not replace CSRF protection in all cases?¦Cookie sending policies reduce some cross-site flows but do not cover every architecture or threat. Use appropriate anti-CSRF design, method semantics and origin validation.
+net-tls¦Why does disabling certificate validation make HTTPS unsafe?¦Encryption without verified peer identity permits impersonation and interception by an active attacker. Fix trust chain or hostname configuration instead.
+net-proxies¦Why can health checks report a backend healthy while real traffic fails?¦A health endpoint may not exercise dependencies, queue capacity, routes or authorization. Combine targeted health checks with actual request metrics.
+net-debug¦Why are connect timeout and read timeout configured separately?¦Establishing a connection and waiting for data measure different stages and failures. Apply a total deadline to bound the complete operation.
+net-debug¦Why is p99 often more useful than average API latency?¦It shows the slow tail experienced by a fraction of callers, revealing queueing or sporadic dependency stalls that a mean may hide.
+`);
+iqExpand(5,"unique",`
+net-layers¦Your API works over localhost but cannot be reached from another laptop. What do you check first?¦Confirm server bind address and port, interface reachability, firewall and local network routing. Distinguish DNS issues from socket connectivity.
+net-ip¦A host at 192.168.10.12/24 needs to reach 192.168.11.7. Should it send directly to the peer's MAC?¦Normally no. The destination is outside its connected /24; the host sends a frame toward an appropriate next-hop router if a route exists.
+net-ip¦Two machines accidentally use the same IPv4 address. What symptoms may occur?¦Neighbor mappings can alternate or traffic reaches the wrong host, causing intermittent connectivity. Resolve duplicate assignment and refresh affected neighbor state.
+net-link¦A machine cannot resolve its default gateway's MAC. What tests help?¦Check interface/link state, VLAN membership, assigned prefix, gateway IP and neighbor records. Use authorized local diagnostics to verify ARP responses.
+net-routing¦A private server has Internet access but cannot receive unsolicited inbound connections. Why?¦NAT may lack an inbound mapping, firewall policy may block it, or no public route exists; use a deliberately authorized exposure mechanism.
+net-routing¦Traceroute stops at a hop but your HTTPS request succeeds. Is the route broken?¦Not necessarily. Devices may suppress diagnostic responses while forwarding actual traffic; successful application traffic is stronger evidence for that path.
+net-transport¦You design a live voice application. Why might unreliable datagrams be acceptable?¦Late audio may be less valuable than timely subsequent frames. Applications can implement jitter buffering, loss concealment, pacing and suitable congestion/security protocols.
+net-tcp¦A client receives a TCP RST mid-response. What should the application assume?¦The connection failed abruptly; partial data may have been delivered. Validate framing/completion and treat the application operation outcome as uncertain if it changed state.
+net-sockets¦A server reads a four-byte length header and receives only two bytes. What should it do?¦Accumulate until all header bytes are received or EOF/error/deadline occurs. Validate length against limits before allocating or reading the body.
+net-dns¦A DNS lookup returns NXDOMAIN for a name you expect to exist. What do you investigate?¦Check the name spelling, search domains, authoritative zone and delegation, negative-cache TTLs and resolver choice. NXDOMAIN is not the same as timeout.
+net-dns¦An authoritative DNS answer is correct but an old cached negative result persists. What can you do?¦Verify negative caching lifetime and resolver behavior, wait for expiration or flush only controlled caches, and plan DNS changes before traffic cutover.
+net-http¦A Java client sends JSON but receives 415 Unsupported Media Type. What should it check?¦Verify request Content-Type, actual serialization, charset/content coding if relevant, and the endpoint's supported request representation.
+net-http¦A JSON API returns an HTML proxy error. How should a client handle it?¦Check status and Content-Type before parsing, handle unexpected representations and retain request correlation evidence without logging secrets.
+net-methods¦Two clients simultaneously update a resource and the second overwrites the first. How could HTTP help?¦Return version-specific ETags and require If-Match on updates, rejecting stale preconditions with an appropriate response such as 412.
+net-methods¦A client receives 429 and repeatedly retries in a tight loop. What should change?¦Honor retry guidance, apply backoff and jitter, use bounded attempts and overall deadlines, and reduce request rate or batch workload.
+net-headers¦A browser accepts a cookie but never sends it on requests. What might explain this?¦Check domain, path, Secure, SameSite, expiry, browser credential mode and privacy restrictions, plus whether the request is actually cross-site.
+net-tls¦A certificate is valid for api.example.com but the client connects to its raw IP. Why might validation fail?¦Hostname verification tests the requested identity against certificate names; an IP address needs an appropriate IP identity entry or use the valid hostname.
+net-tls¦A gateway terminates HTTPS then uses plaintext to the app. Is traffic end-to-end encrypted?¦No. Client-to-gateway transport is encrypted, but the upstream hop is plaintext. Configure appropriate TLS for internal links if required by threat model.
+net-proxies¦A load balancer sends traffic to a backend with slow database connections. What do you monitor?¦Inspect per-backend latency, pending requests, connection-pool waits, dependency errors and health signals; route or shed load as appropriate while resolving the cause.
+net-debug¦Requests become slow only after a deployment despite unchanged database query latency. How do you investigate?¦Compare connection reuse, DNS, TLS, upstream routing, resource usage and queue timing across versions. Correlate traces to identify which stage changed.
+`);
+iqExpand(5,"new",`
+net-layers¦What is Path MTU Discovery used for?¦It learns packet size limits along a network path to avoid fragmentation or drops. Implementations use protocol-specific feedback and probing strategies.
+net-ip¦How can dual-stack applications select between IPv4 and IPv6?¦They resolve suitable addresses and attempt connections according to policy, often using Happy Eyeballs-style staggered attempts to reduce fallback delays.
+net-ip¦What is anycast addressing?¦Multiple locations advertise reachability to the same address, and routing selects a reachable path according to routing policy. It is often used for globally distributed services.
+net-link¦What is IPv6 duplicate address detection?¦A host uses Neighbor Discovery procedures to check whether a tentative address is already in use on the link before assigning it, subject to configuration.
+net-routing¦What is BGP's role on the Internet?¦Border Gateway Protocol exchanges reachability information and routing attributes between autonomous systems. Routing reflects policy and topology, not simply shortest physical distance.
+net-routing¦What is a service mesh conceptually?¦It provides managed service-to-service communication capabilities such as traffic routing, telemetry and identity-based security, often using proxies or similar data-plane components.
+net-transport¦What is application-layer keepalive or heartbeat useful for?¦It detects liveness under application-specific deadlines and may maintain idle connectivity. It differs from transport keepalive and needs careful traffic/failure budgets.
+net-tcp¦What is selective acknowledgement (SACK) in TCP?¦It lets a receiver report received noncontiguous blocks so the sender can better identify missing data and avoid unnecessary retransmissions.
+net-sockets¦What is SO_REUSEPORT used for on supported systems?¦It can allow multiple sockets to bind the same local endpoint under specified rules, commonly distributing inbound traffic among workers. Behavior is OS-specific.
+net-dns¦What is DNS-over-HTTPS (DoH)?¦It carries DNS queries via HTTPS to a resolver, protecting the transport between those endpoints. It does not make all subsequent browsing anonymous.
+net-dns¦What does DNSSEC provide?¦It allows validation of signed DNS records and denial-of-existence proofs via a chain of trust. It authenticates DNS data; it does not encrypt queries.
+net-http¦What is HTTP 103 Early Hints?¦An informational response can communicate headers, often resource hints, before a final response, enabling clients to start eligible work earlier.
+net-http¦What are HTTP/2 streams?¦Independent logical request/response exchanges are multiplexed as frames over one HTTP/2 connection. Stream and connection flow controls govern data.
+net-methods¦What is Problem Details for HTTP APIs?¦RFC 9457 defines a standardized machine-readable error representation with fields such as type, title, status, detail and instance, plus allowed extensions.
+net-headers¦What is a Content Security Policy header?¦It tells browsers which resource loading/execution policies to enforce, reducing certain injection risks when correctly configured; it complements secure coding.
+net-headers¦What are HTTP structured fields?¦A standard syntax and data model for selected HTTP header and trailer fields supports consistent parsing of lists, dictionaries and typed items.
+net-tls¦What is ALPN?¦Application-Layer Protocol Negotiation is a TLS extension that lets peers negotiate a supported application protocol such as h2 during handshake.
+net-tls¦What is ACME in certificate management?¦Automated Certificate Management Environment defines a protocol for validating control and automating certificate issuance, renewal and related lifecycle operations.
+net-proxies¦What is a circuit breaker in a distributed HTTP client?¦It temporarily rejects or limits calls to a failing dependency after observed failures, allowing recovery probes and preventing cascading resource exhaustion.
+net-debug¦What are RED metrics for HTTP services?¦Rate, Errors and Duration summarize request traffic, failure rates and latency. They help identify service degradation alongside saturation and detailed tracing.
+`);

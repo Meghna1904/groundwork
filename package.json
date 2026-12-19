@@ -1,0 +1,15 @@
+{
+  "name": "groundwork-engineering-mastery",
+  "version": "8.0.0",
+  "private": true,
+  "description": "Exact static source of Groundwork: Engineering Mastery, deployed version 8.",
+  "scripts": {
+    "dev": "node tools/serve.mjs",
+    "start": "node tools/serve.mjs",
+    "build": "node tools/check.mjs",
+    "check": "node tools/check.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

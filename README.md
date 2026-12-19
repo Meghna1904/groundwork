@@ -1,0 +1,121 @@
+# Groundwork: Engineering Mastery
+
+## What this archive is
+
+This is the original deployed Groundwork version 8, from source commit
+`acc9f34569057cf7709d4f003ed0b5f3b8edc25d`. The 57 application files under
+`dist/` are byte-for-byte identical to that commit. No lessons, interface,
+visualizations, themes or features have been rebuilt or removed.
+
+- 15 course parts, 174 lessons, 2,250 interview questions, 5 project tracks.
+- All HTML, CSS, JavaScript, course datasets and canvas visualizations are included.
+- Typography uses a system font stack. There are no separate font files or remote
+  image assets required for the app itself. The diagrams are rendered from code.
+- There is no backend, API, database, database schema or server-side dependency.
+  Study progress and theme are stored locally in each browser.
+- The original ChatGPT-specific hosting identity and Git metadata are not included.
+  They are not necessary for a Vercel deployment and do not contain application code.
+- The root-level package files, deployment configuration, documentation and
+  `tools/` were added only to support independent hosting, validation and migration.
+  The original application in `dist/` is unchanged.
+
+## Local setup (Windows, macOS or Linux)
+
+1. Extract the ZIP in a directory of your choice. Open that directory in VS Code
+   or a terminal, so `package.json` is in your current directory.
+2. Use Node.js 18 or newer (a currently supported LTS is recommended).
+3. Run:
+
+   ```sh
+   npm ci
+   npm run dev
+   ```
+
+4. Visit http://127.0.0.1:4173/ in your browser. Stop the local server with Ctrl+C.
+
+No dependencies need downloading. `npm run check` checks original-file hashes,
+JavaScript syntax and referenced local assets; `npm run build` performs those
+checks rather than recompiling the static site. You can also open
+`dist/index.html` directly, but file:// storage behavior differs among browsers,
+so use the local server for reliable learning progress.
+
+## Deploy on Vercel using GitHub
+
+1. Make a new GitHub repository (private is recommended). Do not initialize it
+   with a conflicting README if you use the terminal commands below.
+2. Extract this archive. From the folder containing this README and `dist/`:
+
+   ```sh
+   git init
+   git add .
+   git commit -m "Import Groundwork deployed version 8"
+   git branch -M main
+   git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPOSITORY.git
+   git push -u origin main
+   ```
+
+   Replace the placeholder username and repository with your actual repository.
+   Authenticate through GitHub normally; never place access tokens in the URL.
+3. Sign into Vercel, choose Add New → Project, and import the GitHub repository.
+4. Confirm the root directory is the repository root, framework preset is
+   **Other**, install command is empty, build command is empty, and output
+   directory is **dist**. These settings are already in `vercel.json`.
+5. Deploy. No environment variables are required; `.env.example` is included
+   to document this. Open the generated Vercel URL and check the Study, Roadmap,
+   Recall, Interview, Projects and Progress tabs.
+
+Official docs: https://vercel.com/docs/git and
+https://vercel.com/docs/project-configuration/vercel-json.
+
+A private repository does not automatically make a Vercel production URL private.
+Review Vercel Deployment Protection before sharing the URL. Browser-local learning
+history is not uploaded during deployment. Do not commit progress JSON files.
+
+## Transfer your existing learning progress
+
+The original deployed website stores progress in the user’s browser, under
+`groundwork-java17-v2`; its theme is under `groundwork-color-theme`.
+The data is associated with the website origin and browser profile. Therefore,
+switching to a Vercel URL opens a fresh progress store. This archive cannot
+contain progress data from a browser we cannot access. To preserve it, export
+from the original site **before** you lose access or clear its browser data.
+
+The unmodified version 8 has no built-in export/import interface. An optional
+helper, `tools/progress-transfer.js`, is included outside the deployed source.
+It reads/writes only the two Groundwork localStorage keys, creates a downloadable
+JSON file, and does not send anything over the network.
+
+### Export from your existing site
+
+1. On the same device and browser profile where you have been studying, open
+   your existing Groundwork site.
+2. Read the full contents of `tools/progress-transfer.js` in a text editor.
+   It is a short standalone browser helper; it does not request credentials.
+3. Open Developer Tools → Console (F12 or Ctrl+Shift+J on Windows; browser
+   shortcuts differ). Execute the inspected helper on the Groundwork page to
+   open its temporary progress-transfer dialog. Never paste untrusted code into a
+   console or bypass your browser's self-XSS protections.
+4. Click **Download progress JSON**. Store the file privately outside the
+   repository. It includes your notes and all the saved progress data as it
+   exists on that browser, including recall dates and project milestones.
+5. Close the helper dialog.
+
+### Import on the new site
+
+1. Open the new Vercel URL in the browser where you want to study.
+2. If you already studied on that URL, use the helper to export its current
+   progress first so you have a separate recovery file.
+3. Execute the same inspected helper on the new Groundwork page.
+4. Choose **Choose backup to restore**, select your own exported JSON file, and
+   confirm replacement. The page reloads and reads the imported local progress.
+5. Verify your notes and progress. Store the old and new backup files privately.
+
+This is manual transfer, not automatic multi-device sync. Import replaces rather
+than merges the local learning history. Never import an unknown user's backup.
+
+## Source integrity
+
+`SOURCE-MANIFEST.json` records the original deployed commit and SHA-256 digest
+of each of the 57 source files. Run `npm run check` to verify the exported
+application. If you intentionally edit the website later, the original integrity
+check will identify those changes; update your manifest when appropriate.
