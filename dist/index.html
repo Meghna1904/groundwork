@@ -6,9 +6,12 @@
 <meta name="theme-color" content="#182b2a">
 <title>Groundwork · Engineering Mastery</title>
 <meta name="description" content="A visual fifteen-part engineering mastery course from core Java to backend development and deployment.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="groundwork-192.png">
 <script src="theme.js"></script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="offline.css">
 </head>
 <body>
 <header class="topbar">
@@ -18,6 +21,10 @@
   <div class="top-progress"><span id="topCount">Loading course…</span><div class="tiny-track"><div id="topBar"></div></div></div>
   <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode"><span id="themeIcon" aria-hidden="true">☾</span><span id="themeLabel">Dark</span></button>
 </header>
+<div id="offlineCourse" class="offline-course" hidden>
+  <button id="offlineDownload" type="button">Download for offline</button>
+  <span id="offlineStatus" role="status"></span>
+</div>
 <div class="shell">
   <aside id="side" class="sidebar" aria-label="Course curriculum">
     <div class="side-top"><div class="part-label"><span class="part-dot"></span><span id="partLabel">PART 01</span><span class="tag" id="partTag">JAVA 17</span></div><h2 id="partTitle">Core Java &amp; OOP</h2><p id="partSummary">Your engineering foundations</p><label class="part-select-label" for="partSelect">Course part</label><select id="partSelect" aria-label="Select course part"></select><label class="search"><span>⌕</span><input id="search" placeholder="Search all lessons..." aria-label="Search lessons across all parts"></label></div>
@@ -81,5 +88,6 @@
 <script src="interview-ui.js"></script>
 <script src="visual-lab.js"></script>
 <script src="app.js"></script>
+<script src="offline.js" defer></script>
 </body>
 </html>

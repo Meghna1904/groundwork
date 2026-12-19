@@ -21,4 +21,8 @@ const html=fs.readFileSync(path.join(root,'dist/index.html'),'utf8');
 for(const [,name] of html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"/g)){
   if(!files.includes('dist/'+name))throw new Error('Missing referenced asset: '+name);
 }
-console.log('PASS: '+count+' exact source files, matching SHA-256 hashes, JavaScript syntax and local asset references.');
+const webManifest=JSON.parse(fs.readFileSync(path.join(root,'dist/manifest.webmanifest'),'utf8'));
+for(const {src} of webManifest.icons){
+  if(!files.includes('dist/'+src))throw new Error('Missing app icon: '+src);
+}
+console.log('PASS: '+count+' files with matching SHA-256 hashes, valid JavaScript syntax and local asset references.');

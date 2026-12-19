@@ -1,23 +1,22 @@
 # Groundwork: Engineering Mastery
 
-## What this archive is
+## About Groundwork
 
-This is the original deployed Groundwork version 8, from source commit
-`acc9f34569057cf7709d4f003ed0b5f3b8edc25d`. The 57 application files under
-`dist/` are byte-for-byte identical to that commit. No lessons, interface,
-visualizations, themes or features have been rebuilt or removed.
+Groundwork is based on the deployed version 8 from source commit
+`acc9f34569057cf7709d4f003ed0b5f3b8edc25d`. The course content, visualizations,
+and study tools are included. The web app also supports downloading the course
+for offline study.
 
 - 15 course parts, 174 lessons, 2,250 interview questions, 5 project tracks.
 - All HTML, CSS, JavaScript, course datasets and canvas visualizations are included.
-- Typography uses a system font stack. There are no separate font files or remote
-  image assets required for the app itself. The diagrams are rendered from code.
+- Typography uses a system font stack. App icons are bundled locally, and the
+  diagrams are rendered from code.
 - There is no backend, API, database, database schema or server-side dependency.
   Study progress and theme are stored locally in each browser.
 - The original ChatGPT-specific hosting identity and Git metadata are not included.
   They are not necessary for a Vercel deployment and do not contain application code.
 - The root-level package files, deployment configuration, documentation and
-  `tools/` were added only to support independent hosting, validation and migration.
-  The original application in `dist/` is unchanged.
+  `tools/` support independent hosting, validation and migration.
 
 ## Local setup (Windows, macOS or Linux)
 
@@ -33,11 +32,25 @@ visualizations, themes or features have been rebuilt or removed.
 
 4. Visit http://127.0.0.1:4173/ in your browser. Stop the local server with Ctrl+C.
 
-No dependencies need downloading. `npm run check` checks original-file hashes,
+No dependencies need downloading. `npm run check` checks application-file hashes,
 JavaScript syntax and referenced local assets; `npm run build` performs those
 checks rather than recompiling the static site. You can also open
 `dist/index.html` directly, but file:// storage behavior differs among browsers,
 so use the local server for reliable learning progress.
+
+## Study offline on your phone
+
+1. Open Groundwork while online. For a home-screen icon, use **Add to Home Screen**
+   in Safari on iPhone or **Install app** in Chrome on Android.
+2. Open Groundwork where you plan to study, either in your browser or from the
+   home-screen icon. Tap **Download for offline** and wait for **Ready for offline study**.
+3. Reopen Groundwork from that same place in airplane mode. The course, recall
+   prompts, interview questions, and projects are available offline. External
+   reference links still require internet.
+
+Progress is stored in the browser or installed app you use. Keep using the same
+one to retain your progress. Clearing site data removes the downloaded course
+and local progress.
 
 ## Deploy on Vercel using GitHub
 
@@ -115,7 +128,7 @@ than merges the local learning history. Never import an unknown user's backup.
 
 ## Source integrity
 
-`SOURCE-MANIFEST.json` records the original deployed commit and SHA-256 digest
-of each of the 57 source files. Run `npm run check` to verify the exported
-application. If you intentionally edit the website later, the original integrity
-check will identify those changes; update your manifest when appropriate.
+`SOURCE-MANIFEST.json` records the original deployed commit and the SHA-256
+digests of the current application files. Run `npm run check` to verify them.
+When a cached course file changes, update its digest and bump the cache version
+in `dist/sw.js` so downloaded copies can update when users reconnect.
