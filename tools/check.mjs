@@ -26,3 +26,4 @@ for(const {src} of webManifest.icons){
   if(!files.includes('dist/'+src))throw new Error('Missing app icon: '+src);
 }
 console.log('PASS: '+count+' files with matching SHA-256 hashes, valid JavaScript syntax and local asset references.');
+await import('./check-labs.mjs');

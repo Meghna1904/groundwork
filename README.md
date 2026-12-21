@@ -18,6 +18,64 @@ for offline study.
 - The root-level package files, deployment configuration, documentation and
   `tools/` support independent hosting, validation and migration.
 
+## Groundwork Labs
+
+Open **Labs → Snip** to study the Java 17 URL shortener. The course follows
+[Snip commit 1870b690436c](https://github.com/Meghna1904/Snip/commit/1870b690436c29739e0c9ce6a7311f34ea04d717).
+It includes 12 prerequisite lessons, 12 execution flows, 27 source files,
+154 interview questions, exercises with browser-only fixtures, and a guided rebuild.
+The course links to existing Groundwork lessons and appears in the **Progress** tab.
+
+In the Snip course, open **Website walkthrough** to click controls on screenshots
+rendered from Snip’s original HTML, CSS and JavaScript. Each action shows the
+browser behavior and relevant backend steps with links to source. Screenshots of
+results use disposable fixtures. To regenerate them with Node.js 22 or newer:
+
+```sh
+node tools/capture-snip-ui.mjs "/path/to/chrome-or-edge"
+```
+
+Snip history is saved in the current browser under a project-specific key.
+Use **Labs → Snip → Mastery & coverage** to export or import that history.
+The original Groundwork progress transfer instructions below cover the main course
+and the existing project tracks. Backup files can include private notes.
+
+### Run and verify Labs
+
+Use the same `npm run dev` command and open
+[Groundwork Labs](http://127.0.0.1:4173/#labs) in the running site. Use `npm run check`
+to verify the deployed assets, Snip source coverage, progress rules and simulations.
+To run the end-to-end test with Node.js 22 or newer, use an installed Chromium browser:
+
+```sh
+node tools/check-labs-browser.mjs "/path/to/chrome-or-edge"
+```
+
+For independent deployment, serve the existing `dist/` directory, including
+`dist/labs/`, as one static site over HTTPS. The Vercel configuration in this
+repository already selects that directory. Redeploying on the current origin
+keeps browser-local progress. An additional application, backend, credentials
+or provisioning step is unnecessary.
+
+### Add or update a project course
+
+The course renderer and progress model live in `dist/labs/labs-ui.js` and
+`dist/labs/labs-model.js`. The `labsProjects` registry binds a course ID to its
+source inventory, annotated line ranges, prerequisite graph, execution flows,
+practice material and simulated state. Register a new course with a stable ID,
+add its data scripts before the shared model script in `dist/index.html`, and
+include the files in `SOURCE-MANIFEST.json`. The existing Labs navigation,
+dashboard and browser storage use the registered ID.
+
+To reproduce the reviewed Snip snapshot, run
+`node tools/snip-snapshot.mjs <path-to-snip-checkout>`. The script reads the
+pinned Git commit regardless of working-copy edits. The explorer omits the
+contents of `target/` and the runtime log and shows where configuration lines
+were sanitized. When pinning a new revision, review its inventory and
+configuration again, update the annotations and line references, then refresh
+the manifest and increment the offline cache version. Do not move source
+coverage or notes to new line ranges without verifying the mapping.
+
 ## Local setup (Windows, macOS or Linux)
 
 1. Extract the ZIP in a directory of your choice. Open that directory in VS Code

@@ -1,30 +1,34 @@
 const cachePrefix = 'groundwork-course-';
 // Bump the version whenever a cached course file changes.
-const cacheName = `${cachePrefix}v1`;
+const cacheName = `${cachePrefix}v4`;
 const scope = self.registration.scope;
 const scopePath = new URL(scope).pathname;
 const coursePage = new URL('index.html', scope).href;
 const coursePath = new URL(coursePage).pathname;
 const manifestUrl = new URL('manifest.webmanifest', scope).href;
+const labsMediaUrl = new URL('labs/snip-offline-media.json', scope).href;
 
 async function downloadCourse() {
-  const [page, manifest] = await Promise.all([
+  const [page, manifest, labsMedia] = await Promise.all([
     fetch(coursePage, { cache: 'reload' }),
     fetch(manifestUrl, { cache: 'reload' }),
+    fetch(labsMediaUrl, { cache: 'reload' }),
   ]);
-  if (!page.ok || !manifest.ok) throw new Error('Could not download Groundwork');
+  if (!page.ok || !manifest.ok || !labsMedia.ok) throw new Error('Could not download Groundwork');
 
   const html = await page.clone().text();
   const { icons } = await manifest.clone().json();
   const assets = new Set([
     ...Array.from(html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"/g), ([, url]) => url),
     ...icons.map(({ src }) => src),
+    ...await labsMedia.clone().json(),
   ].map((url) => new URL(url, scope).href));
   assets.delete(manifestUrl);
 
   const cache = await caches.open(cacheName);
   await cache.addAll(Array.from(assets, (url) => new Request(url, { cache: 'reload' })));
   await cache.put(manifestUrl, manifest);
+  await cache.put(labsMediaUrl, labsMedia);
   await cache.put(coursePage, page);
 }
 
