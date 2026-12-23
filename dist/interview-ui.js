@@ -18,7 +18,7 @@ function iqFiltered(){
 }
 function renderInterview(){
  $("#main").innerHTML=`
- <section class="hero iq-hero"><div><div class="micro">Interview preparation</div><h1>Know it. Explain it. Defend it.</h1><p>150 questions per subject. Practise from memory, check the model answer and rate your confidence. Selected questions include interviewer follow-ups.</p></div><div class="hero-number">${interviewQuestions.length}<small>INTERVIEW QUESTIONS</small></div></section>
+ <section class="hero iq-hero"><div><div class="micro">Interview preparation</div><h1>Know it. Explain it. Defend it.</h1><p>Practise from memory, compare with the model answer, and rate your confidence. Original Project Atlassian 2029 questions include follow-ups.</p></div><div class="hero-number">${interviewQuestions.length}<small>INTERVIEW QUESTIONS</small></div></section>
  <div class="stat-trio" id="iqStats"></div>
  <section class="iq-controls" aria-label="Interview filters">
    <div class="iq-filter-row">
@@ -75,7 +75,7 @@ function renderInterviewDesk(){
  const category=iqCategory(q.category),part=parts.find(p=>p.number===q.part),saved=!!state.interviewSaved[q.id],st=iqStatus(q.id);
  $("#iqDesk").innerHTML=`
  <article class="iq-card">
-   <div class="iq-card-top"><div class="iq-meta"><span class="iq-badge iq-${q.category}">${esc(category.label)}</span><span class="small">${partName(part)} · ${esc(part.short)}</span></div><button class="outline-btn iq-bookmark ${saved?"saved":""}" id="iqBookmark" aria-pressed="${saved}">${saved?"★ Bookmarked":"☆ Bookmark"}</button></div>
+   <div class="iq-card-top"><div class="iq-meta"><span class="iq-badge iq-${q.category}">${esc(category.label)}</span><span class="small">${partName(part)} · ${esc(part.short)}${q.sourceKind === "original" ? " · Original practice" : ""}</span></div><button class="outline-btn iq-bookmark ${saved?"saved":""}" id="iqBookmark" aria-pressed="${saved}">${saved?"★ Bookmarked":"☆ Bookmark"}</button></div>
    <p class="iq-position">QUESTION ${idx+1} OF ${iqMatches.length} <span class="iq-item-status ${st}">${esc(iqStatusLabel(q.id))}</span></p>
    <h2>${esc(q.question)}</h2>
    <p class="iq-instruction">Answer aloud from memory. Explain the why, not just the definition.</p>

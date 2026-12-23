@@ -47,15 +47,18 @@ $("#search").addEventListener("input",updateSidebar);
 $("#partSelect").innerHTML=parts.map(p=>'<option value="'+p.number+'">'+partName(p)+" · "+esc(p.short)+'</option>').join("");
 $("#partSelect").addEventListener("change",()=>{const p=parts.find(p=>p.number===Number($("#partSelect").value));if(p){$("#search").value="";openLesson(state.lastByPart?.[p.number]&&p.ids.includes(state.lastByPart[p.number])?state.lastByPart[p.number]:firstUnmastered(p));$("#side").scrollTop=0;}});
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
+ if(b.dataset.view==="atlassian"&&location.hash!==atlRoot){location.hash=atlRoot;return;}
  if(b.dataset.view==="labs"&&view!=="labs"){location.hash="labs";return;}
  setView(b.dataset.view);
 }));
 $("#brandLink").addEventListener("click",e=>{e.preventDefault();setView("roadmap");});
-function setView(v,scroll=true){stopPlay();closeMenu();const labs=labsFeature();labs?.leave();view=v;document.body.classList.toggle("labs-view",v==="labs");
- if((v!=="labs"&&/^#labs(?:\/|$)/.test(location.hash))||(v!=="study"&&location.hash.startsWith("#lesson/")))history.replaceState(null,"",location.pathname+location.search);
+function setView(v,scroll=true){stopPlay();closeMenu();const labs=labsFeature();labs?.leave();atlLeave();view=v;document.body.classList.toggle("labs-view",v==="labs");
+ document.body.classList.toggle("atlassian-view",v==="atlassian");
+ if((v!=="labs"&&/^#labs(?:\/|$)/.test(location.hash))||(v!=="atlassian"&&/^#project-atlassian-2029(?:\/|$)/.test(location.hash))||(v!=="study"&&location.hash.startsWith("#lesson/")))history.replaceState(null,"",location.pathname+location.search);
  if(v!=="study"||!visualParts.has(partOf(active).number))document.body.classList.remove("vl-focus");
- if(v==="study")renderLesson();else if(v==="review"){reviewedSession=new Set();reviewIndex=0;reviewRevealed=false;reviewPart=currentPart().number;buildReviewList();renderReview();}else if(v==="roadmap")renderRoadmap();else if(v==="interview")renderInterview();else if(v==="projects")renderProjects();else if(v==="labs"){if(labs)labs.mount();else renderLabsUnavailable();}else renderProgress();
+ if(v==="study")renderLesson();else if(v==="review"){reviewedSession=new Set();reviewIndex=0;reviewRevealed=false;reviewPart=currentPart().number;buildReviewList();renderReview();}else if(v==="roadmap")renderRoadmap();else if(v==="interview")renderInterview();else if(v==="projects")renderProjects();else if(v==="atlassian")atlRender();else if(v==="labs"){if(labs)labs.mount();else renderLabsUnavailable();}else renderProgress();
  updateSidebar();if(scroll)window.scrollTo({top:0,behavior:"instant"});
+ if(v==="atlassian")document.querySelector('[data-view="atlassian"]').scrollIntoView({block:"nearest",inline:"nearest"});
 }
 function renderLabsUnavailable(){
  $("#main").innerHTML='<section class="panel"><h1>Groundwork Labs couldn’t load</h1><p>Reload this page. If you’re running Groundwork locally and just updated it, restart the local server first.</p><button class="outline-btn" id="retryLabs">Reload Labs</button></section>';
@@ -137,6 +140,7 @@ function renderLesson(){
  </section>
  ${p.number===12?dsaPracticeMarkup(l):""}
  <section id="mastery"><div class="section-header"><div><h2>Mastery checklist</h2><p class="section-title-desc">Earn all eight checkpoints, including a recall test after seven days. This is self-assessed; verify your code locally.</p></div></div><div class="mastery-grid"><article class="panel"><div id="checklist"></div></article><article class="panel notes"><span class="micro">Your notes</span><h3>What clicked?</h3><p>Write your own explanation or note a doubt. Notes are saved on this browser.</p><textarea id="notes" placeholder="Explain it in your own words…">${esc(state.notes[l.id]||"")}</textarea><p id="notesStatus" aria-live="polite">Saved locally as you type.</p></article></div></section>
+ ${atlEvidenceMarkup(l)}
  <div class="reference">Reference and further reading: <a href="${esc(l.ref)}" target="_blank" rel="noopener noreferrer">${esc(p.refLabel)}</a></div>
  <div class="lesson-nav">${prev?'<button data-nav="'+prev.id+'"><small>Previous lesson</small><strong>'+esc(prev.title)+'</strong></button>':"<div></div>"}${next?'<button class="next" data-nav="'+next.id+'"><small>'+(partOf(next.id).number!==p.number?partName(partOf(next.id))+" · Next part":"Next lesson")+'</small><strong>'+esc(next.title)+'</strong></button>':'<button id="finishCourse" class="next end"><small>Course review</small><strong>Review your mastery</strong></button>'}</div>`;
  $("#copyCode").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(l.code);toast("Code copied");}catch{const ta=document.createElement("textarea");ta.value=l.code;ta.style.position="fixed";ta.style.opacity="0";document.body.append(ta);ta.select();try{if(document.execCommand("copy"))toast("Code copied");else toast("Select and copy the code manually.");}catch{toast("Select and copy the code manually.");}ta.remove();}});
@@ -149,7 +153,7 @@ function renderLesson(){
  $("#notes").addEventListener("input",e=>{state.notes[l.id]=e.target.value;save();});
  document.querySelectorAll("[data-nav]").forEach(b=>b.addEventListener("click",()=>openLesson(b.dataset.nav)));
  if($("#finishCourse"))$("#finishCourse").addEventListener("click",()=>setView("progress"));
- bindDeepNotes(l);bindDsaPractice(l);bindDepth(l);bindVisualLab();renderFrame();renderQuiz();renderChecklist();
+ bindDeepNotes(l);atlBindEvidence(l.id);bindDsaPractice(l);bindDepth(l);bindVisualLab();renderFrame();renderQuiz();renderChecklist();
 }
 function formatVisualValue(value,label){
  const text=String(value);
@@ -247,6 +251,7 @@ function renderReview(){
 }
 function routeStudyHash(initial=false){
  const hash=location.hash;
+ if(/^#project-atlassian-2029(?:\/|$)/.test(hash)){setView("atlassian",!initial);return;}
  if(/^#labs(?:\/|$)/.test(hash)){
   const isSamePage=view==="labs"&&(/^#labs\/[^/]+\/source\//.test(hash)&&$(".labs-code-lines"));
   setView("labs",!isSamePage);
@@ -255,7 +260,7 @@ function routeStudyHash(initial=false){
  if(hash.startsWith("#lesson/")){
   try{const id=decodeURIComponent(hash.slice(8));if(byId[id]){openLesson(id);return;}}catch{}
  }
- if(initial||view==="labs")setView("study",!initial);
+ if(initial||view==="labs"||view==="atlassian")setView("study",!initial);
 }
 window.addEventListener("hashchange",()=>routeStudyHash());
 routeStudyHash(true);

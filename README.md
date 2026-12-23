@@ -18,6 +18,19 @@ for offline study.
 - The root-level package files, deployment configuration, documentation and
   `tools/` support independent hosting, validation and migration.
 
+## Project Atlassian 2029
+
+Open **Project Atlassian 2029** in the top navigation or go to
+`/#project-atlassian-2029`. The dashboard reuses Groundwork's mastery, recall,
+DSA and project progress. The roadmap offers three study modes and follows
+demonstrated prerequisites and scheduled review. Project settings, written
+engineering evidence, study-time logs, mock attempts and Engineering Radar
+entries live under `atlassian2029` in the existing browser progress record.
+
+The [implementation progress document](PROJECT-ATLASSIAN-2029.md) records
+the original course inventory, the 18-track gap analysis, completed phases
+and remaining curriculum work.
+
 ## Groundwork Labs
 
 Open **Labs → Snip** to study the Java 17 URL shortener. The course follows

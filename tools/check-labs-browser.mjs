@@ -98,7 +98,14 @@ try {
   await click('[data-view="study"]');
   await until('document.querySelector("#notes")');
   await cdp('Network.setBlockedURLs',{urls:[]});
-  const legacy = {current:'runtime',notes:{runtime:'Legacy browser note'}};
+  const legacy = {
+    current:'runtime',
+    notes:{runtime:'Legacy browser note'},
+    checks:{runtime:[true]},
+    masteryV2:{runtime:{0:true}},
+    projectDone:{'snip:0':true},
+    dsaSolved:{'dsa-arrays-hash-1':true}
+  };
   await evaluate(`localStorage.setItem("groundwork-java17-v2",${JSON.stringify(JSON.stringify(legacy))})`);
   await cdp('Page.reload');
   await until('document.querySelector("#notes")?.value==="Legacy browser note"');
@@ -237,6 +244,90 @@ try {
   await until(`performance.timeOrigin!==${beforeOffline} && document.querySelector("[data-code-line][aria-current]")?.dataset.codeLine==="47"`);
   await route('#labs/snip/website/open');
   await until('document.querySelector(".labs-website-image img")?.naturalWidth===820');
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=window.innerWidth'));
+  // The new navigation and its assets must also work in the downloaded course.
+  const project = '#project-atlassian-2029';
+  const projectRoute = async (path, selector) => {
+    const hash = project + path;
+    await evaluate('location.hash=' + JSON.stringify(hash));
+    await until(`location.hash===${JSON.stringify(hash)} && ${select(selector)}`);
+  };
+  await click('[data-view="atlassian"]');
+  await until('document.querySelector(".atl-hero")');
+  assert.match(await text('.atl-hero'), /Project Atlassian 2029/);
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=window.innerWidth'));
+  await projectRoute('/companies/atlassian', '.atl-content .atl-grid');
+  assert.match(await text('.atl-content'), /60-minute systems design/);
+  await projectRoute('/roadmap', '#atl-mode');
+  await setValue('#atl-mode', 'busy');
+  await projectRoute('', '#atl-log');
+  assert.match(await text('.atl-content'), /20–30 minutes/);
+  await setValue('#atl-log input', '25');
+  await click('#atl-log button');
+  assert.match(await text('.atl-content'), /25 min/);
+  await projectRoute('/labs', '#atl-lab-controls');
+  for (const action of ['strategy', 'commit', 'crash', 'commit', 'ack']) {
+    await click('[data-lab-action="' + action + '"]');
+  }
+  assert.match(await text('#atl-lab-controls [role=status]'), /broker records the offset/);
+  await projectRoute('/labs/quorum', '#atl-quorum');
+  await click('#atl-quorum button');
+  assert.match(await text('#atl-votes'), /2 \/ 3 required votes/);
+  await setValue('#atl-quorum [name="side"]', 'right');
+  await click('#atl-quorum button');
+  assert.match(await text('#atl-votes'), /3 \/ 3 required votes. Elected/);
+  await setValue('#atl-quorum [name="log"]', 'stale');
+  await click('#atl-quorum button');
+  assert.match(await text('#atl-votes'), /1 \/ 3 required votes/);
+  await projectRoute('/interviews/review', '#atl-mock-start');
+  assert.doesNotMatch(await text('.atl-content'), /Changing anyMatch to allMatch/);
+  await click('#atl-mock-start button');
+  await evaluate(`(() => {
+    const answer = document.querySelector('#atl-mock-response');
+    answer.value = 'A mixed citation list passes. Require a nonempty list containing only permitted IDs.';
+    answer.dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
+  await click('#atl-mock-submit button');
+  assert.match(await text('.atl-content'), /Compare against the rubric/);
+  assert.match(await text('.atl-content'), /Changing anyMatch to allMatch/);
+  await setValue('[data-mock-score]', '3');
+  await projectRoute('/interviews', '.atl-content details');
+  assert.match(await text('.atl-content summary'), /3\/4/);
+  await evaluate('location.hash="#lesson/atl-ai-output"');
+  await until('document.querySelector("#atl-evidence-form") && active==="atl-ai-output"');
+  await click('#nextStep');
+  assert.match(await text('#frameTitle'), /Check summary/);
+  await setValue('#atl-evidence-form textarea', 'I reviewed an empty-list regression with a failing test.');
+  await click('#atl-evidence-form button');
+  assert.match(await text('#atl-evidence-count'), /1\/4/);
+  await cdp('Page.reload');
+  await until('document.querySelector("#atl-evidence-form") && active==="atl-ai-output"');
+  assert.match(await evaluate('document.querySelector("#atl-evidence-form textarea").value'), /empty-list regression/);
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("groundwork-java17-v2")).notes.runtime'), 'Legacy browser note');
+  assert.ok(await evaluate(`(() => {
+    const saved = JSON.parse(localStorage.getItem("groundwork-java17-v2"));
+    return saved.checks.runtime[0] && saved.masteryV2.runtime[0] && saved.projectDone["snip:0"] && saved.dsaSolved["dsa-arrays-hash-1"];
+  })()`));
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("groundwork-labs-v1:snip")).topics["service.36"].note'), 'Restored fixture note');
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=window.innerWidth'));
+  console.log('PASS: Atlassian mobile and offline navigation, verified company guidance, study modes and logs, simulation, mock answer gate and history, lesson trace and saved evidence.');
+  await evaluate('location.hash="#lesson/dsa-arrays-hash"');
+  await until('document.querySelector("#dsa-prefix-walkthrough")');
+  assert.match(await text('[data-prefix-output]'), /= 9/);
+  await setValue('[data-prefix-right]', '0');
+  assert.match(await text('[data-prefix-output]'), /bounds are reversed/);
+  await projectRoute('/interviews', '.atl-content details');
+  assert.equal(await evaluate('document.querySelectorAll(".atl-content .atl-grid a").length'), 10);
+  await projectRoute('/radar', '#atl-radar');
+  await setValue('#atl-radar [name="title"]', 'Fixture curriculum change');
+  await setValue('#atl-radar [name="url"]', 'https://www.atlassian.com/company/careers');
+  await setValue('#atl-radar [name="published"]', '2026-01-01');
+  await setValue('#atl-radar [name="reason"]', 'Practice evidence review.');
+  await click('#atl-radar button');
+  assert.match(await text('.atl-entry-list'), /Fixture curriculum change/);
+  const atlTheme = await evaluate('document.documentElement.dataset.theme');
+  await click('#themeToggle');
+  assert.notEqual(await evaluate('document.documentElement.dataset.theme'), atlTheme);
   assert.ok(await evaluate('document.documentElement.scrollWidth<=window.innerWidth'));
   assert.equal(failures.length,0,JSON.stringify(failures));
   console.log('PASS: legacy progress, screenshot clicks and their execution traces, Labs flows, source and mastery, prerequisite links, simulator, debugging, rebuild, interview, revision, backup, mobile, dark mode and offline screenshots.');

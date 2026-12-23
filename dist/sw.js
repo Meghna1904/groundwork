@@ -1,6 +1,6 @@
 const cachePrefix = 'groundwork-course-';
 // Bump the version whenever a cached course file changes.
-const cacheName = `${cachePrefix}v4`;
+const cacheName = `${cachePrefix}v5`;
 const scope = self.registration.scope;
 const scopePath = new URL(scope).pathname;
 const coursePage = new URL('index.html', scope).href;

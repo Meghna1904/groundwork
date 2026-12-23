@@ -44,9 +44,61 @@ const dsaDrills={
 function dsaPracticeMarkup(l){
  const items=dsaDrills[l.id]||[],done=state.dsaSolved||{};
  const n=items.filter((_,i)=>done[l.id+"-"+(i+1)]).length,total=Object.entries(dsaDrills).reduce((s,[id,a])=>s+a.filter((_,i)=>done[id+"-"+(i+1)]).length,0);
- return '<section id="dsa-drills"><div class="section-header"><div><h2>Java coding drills</h2><p class="section-title-desc">Attempt on paper, implement in Java, then test independently. Hints are hidden.</p></div><span id="dsaDrillCount" class="micro">'+n+'/3 solved · '+total+'/30 in Part 12</span></div><div class="dsa-practice-list">'+items.map(([level,title,prompt,example,edge,hint],i)=>{const id=l.id+"-"+(i+1);return '<article class="panel dsa-practice-card"><div class="dsa-practice-top"><span class="micro">'+esc(level)+'</span><label class="dsa-solved-label"><input type="checkbox" data-dsa-solved="'+id+'" '+(done[id]?"checked":"")+'> Solved independently</label></div><h3>'+esc(title)+'</h3><p>'+esc(prompt)+'</p><div class="dsa-test"><strong>Example</strong><code>'+esc(example)+'</code><strong>Edge case</strong><code>'+esc(edge)+'</code></div><details><summary>Reveal hint</summary><p>'+esc(hint)+'</p></details></article>'}).join("")+'</div></section>';
+ return '<section id="dsa-drills"><div class="section-header"><div><h2>Java coding drills</h2><p class="section-title-desc">Attempt on paper, implement in Java, then test independently. Hints are hidden.</p></div><span id="dsaDrillCount" class="micro">'+n+'/3 solved · '+total+'/30 in Part 12</span></div><div class="dsa-practice-list">'+items.map(([level,title,prompt,example,edge,hint],i)=>{const id=l.id+"-"+(i+1);return '<article class="panel dsa-practice-card"><div class="dsa-practice-top"><span class="micro">'+esc(level)+'</span><label class="dsa-solved-label"><input type="checkbox" data-dsa-solved="'+id+'" '+(done[id]?"checked":"")+'> Solved independently</label></div><h3>'+esc(title)+'</h3><p>'+esc(prompt)+'</p><div class="dsa-test"><strong>Example</strong><code>'+esc(example)+'</code><strong>Edge case</strong><code>'+esc(edge)+'</code></div><details><summary>Reveal hint</summary><p>'+esc(hint)+'</p></details>'+(id==="dsa-arrays-hash-1"?prefixSumWalkthrough():"")+'</article>'}).join("")+'</div></section>';
 }
 function bindDsaPractice(l){
  const box=document.querySelector("#dsa-drills");if(!box)return;
+ bindPrefixSumWalkthrough(box);
  box.querySelectorAll("[data-dsa-solved]").forEach(el=>el.addEventListener("change",()=>{state.dsaSolved={...(state.dsaSolved||{}),[el.dataset.dsaSolved]:el.checked};save();const total=Object.values(state.dsaSolved).filter(Boolean).length;const local=Array.from(box.querySelectorAll("[data-dsa-solved]")).filter(e=>e.checked).length;document.querySelector("#dsaDrillCount").textContent=local+"/3 solved · "+total+"/30 in Part 12";}));
+}
+
+function prefixSumWalkthrough() {
+ const code = `class RangeTotals {
+  private final long[] prefix;
+
+  RangeTotals(int[] values) {
+    prefix = new long[values.length + 1];
+    for (int i = 0; i < values.length; i++) {
+      prefix[i + 1] = prefix[i] + values[i];
+    }
+  }
+
+  long sum(int left, int right) {
+    if (left < 0 || left > right || right >= prefix.length - 1) {
+      throw new IndexOutOfBoundsException("invalid inclusive range");
+    }
+    return prefix[right + 1] - prefix[left];
+  }
+}`;
+ return `<details id="dsa-prefix-walkthrough"><summary>Compare approaches and trace the Java solution</summary>
+  <h4>Recognize the pattern</h4><p>The array stays fixed while many range sums reuse the same entries. Addition lets us remove a smaller prefix from a larger one. Negative numbers work because subtraction cancels the earlier elements exactly.</p>
+  <h4>Start with direct summation</h4><p>Validate the bounds, start a long accumulator at zero and add each value from left to right. That costs O(right − left + 1) time per query and O(1) auxiliary space. Use it when there are few queries or when updates make rebuilding an index expensive.</p>
+  <h4>Build a prefix table</h4><p>Construct the table once in O(n) time and O(n) space. Each query reads two entries in O(1) time. If positions are updated often and range queries remain frequent, consider a Fenwick tree with O(log n) operations.</p>
+  <pre class="atl-walkthrough-code">${esc(code)}</pre>
+  <ol><li>The extra slot holds the empty prefix at index 0. Each loop iteration extends the previous prefix by one value.</li>
+  <li>The guard rejects reversed and out-of-bounds ranges, including any query on an empty array.</li>
+  <li>Subtract the total before left from the total through right. Use long from the first addition to handle totals beyond the int range.</li></ol>
+  <h4>Trace [3, −2, 7, 4]</h4>
+  <label>Inclusive left <select data-prefix-left>${[0,1,2,3].map(i => `<option ${i===1?"selected":""}>${i}</option>`).join("")}</select></label>
+  <label>Inclusive right <select data-prefix-right>${[0,1,2,3].map(i => `<option ${i===3?"selected":""}>${i}</option>`).join("")}</select></label>
+  <p data-prefix-output role="status"></p>
+  <h4>Test the boundary</h4><p>Check a one-element range, an all-negative array, two Integer.MAX_VALUE values, and a range on an empty array. Compare every legal range in a random small array against direct summation.</p>
+  <h4>Interview follow-up</h4><p>Can a pair of prefix minima answer arbitrary range minimum queries? Construct two arrays whose prefix minima match but whose smallest value after index 0 differs. What extra information would a segment tree preserve?</p>
+ </details>`;
+}
+
+function bindPrefixSumWalkthrough(root) {
+ const trace = root.querySelector("#dsa-prefix-walkthrough");
+ if (!trace) return;
+ const left = trace.querySelector("[data-prefix-left]");
+ const right = trace.querySelector("[data-prefix-right]");
+ const result = trace.querySelector("[data-prefix-output]");
+ const prefix = [3,-2,7,4].reduce((values, value) => [...values, values.at(-1) + value], [0]);
+ const render = () => {
+   const a = Number(left.value), b = Number(right.value);
+   result.textContent = a > b ? "The bounds are reversed. The implementation rejects this query." :
+     `Prefix table [${prefix.join(", ")}]. Read prefix[${b + 1}] and prefix[${a}]. ${prefix[b + 1]} − (${prefix[a]}) = ${prefix[b + 1] - prefix[a]}.`;
+ };
+ trace.addEventListener("change", render);
+ render();
 }
