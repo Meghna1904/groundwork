@@ -7,16 +7,33 @@ Groundwork is based on the deployed version 8 from source commit
 and study tools are included. The web app also supports downloading the course
 for offline study.
 
-- 15 course parts, 174 lessons, 2,250 interview questions, 5 project tracks.
+- 16 course parts, 176 lessons, 2,256 interview questions, 5 project tracks.
 - All HTML, CSS, JavaScript, course datasets and canvas visualizations are included.
 - Typography uses a system font stack. App icons are bundled locally, and the
   diagrams are rendered from code.
-- There is no backend, API, database, database schema or server-side dependency.
-  Study progress and theme are stored locally in each browser.
+- Study and offline downloads work with browser storage. The optional sync API
+  uses Neon Auth and Postgres to carry course and Labs progress between devices.
 - The original ChatGPT-specific hosting identity and Git metadata are not included.
   They are not necessary for a Vercel deployment and do not contain application code.
 - The root-level package files, deployment configuration, documentation and
   `tools/` support independent hosting, validation and migration.
+
+## Study workspace
+
+Home recommends a study task, shows due recall and explains what is missing for
+the selected interview target. Previously opened lessons and self-checks are
+history. Understanding, implementation, debugging and delayed recall each have
+their own evidence. The learner records explanations and test results and
+self-rates their unaided recall against the model answer.
+Save lessons to keep them under **Home → Your lessons → Saved**. Open search
+with **Ctrl+K** or **⌘K** to find lessons, interview questions, projects and Labs.
+Lesson sections and top-level views have shareable links.
+
+Open **Project 2029** to choose one of nine company paths. Each path prioritizes
+the same Groundwork lessons, tracks shared completion and mastery, and adds
+company-specific coding, design, behavioural and project practice. The hub
+also links to the original phase plan, engineering evidence log and systems
+simulations. See the [implementation and migration report](PROJECT-2029.md).
 
 ## Groundwork Labs
 
@@ -34,6 +51,37 @@ results use disposable fixtures. To regenerate them with Node.js 22 or newer:
 ```sh
 node tools/capture-snip-ui.mjs "/path/to/chrome-or-edge"
 ```
+
+**MoodTracker** covers the pinned FeelSync frontend and separate Spring API. Its
+screenshot walkthrough shows where React context and browser storage handle the
+current planner actions. The API exercises use synthetic data and teach the
+Spring and PostgreSQL path separately.
+
+**StegoGuard** covers the defensive upload, stage labels, and explanation views.
+Its screenshots were built from the pinned React source with benign fixture
+responses. The course excludes uploaded documents, model binaries and operations
+outside the defensive scanner.
+
+Both projects have independent tracking, a source explorer, experiments, a
+guided rebuild, and more than 150 source-linked interview questions. The
+coverage table identifies source files that still need annotations.
+
+Backend deployment work lives on separate preview branches. The
+[MoodTracker preview](https://github.com/Meghna1904/MoodTracker/tree/codex/hosted-preview)
+uses an isolated PostgreSQL database, a restricted set of mood API routes and a
+preview access key. The
+[StegoGuard preview](https://github.com/Meghna1904/stegodetecter/tree/codex/hosted-preview)
+serves the original static image model behind an access key. Flask returns a
+model score for a bounded image upload. The original multi-format application
+and extension are separate from this deployment. Both branches provide a Render
+blueprint.
+
+Use `node tools/labs-project-snapshots.mjs <MoodTracker checkout> <StegoGuard checkout>`
+to reproduce their audited snapshots. To regenerate both sets of screenshots,
+pass a temporary build directory as a second argument to the capture script. Put
+MoodTracker’s CRA build in `mood/frontend/build` and StegoGuard’s Vite build in
+`stego/frontend/dist` under that directory. Refresh asset hashes and the offline
+cache version when replacing screenshots.
 
 Snip history is saved in the current browser under a project-specific key.
 Use **Labs → Snip → Mastery & coverage** to export or import that history.
@@ -80,7 +128,7 @@ coverage or notes to new line ranges without verifying the mapping.
 
 1. Extract the ZIP in a directory of your choice. Open that directory in VS Code
    or a terminal, so `package.json` is in your current directory.
-2. Use Node.js 18 or newer (a currently supported LTS is recommended).
+2. Use Node.js 22 or newer.
 3. Run:
 
    ```sh
@@ -90,7 +138,8 @@ coverage or notes to new line ranges without verifying the mapping.
 
 4. Visit http://127.0.0.1:4173/ in your browser. Stop the local server with Ctrl+C.
 
-No dependencies need downloading. `npm run check` checks application-file hashes,
+The frontend is framework-free. The npm packages support the optional sync API.
+`npm run check` checks application-file hashes,
 JavaScript syntax and referenced local assets; `npm run build` performs those
 checks rather than recompiling the static site. You can also open
 `dist/index.html` directly, but file:// storage behavior differs among browsers,
@@ -106,9 +155,34 @@ so use the local server for reliable learning progress.
    prompts, interview questions, and projects are available offline. External
    reference links still require internet.
 
-Progress is stored in the browser or installed app you use. Keep using the same
-one to retain your progress. Clearing site data removes the downloaded course
-and local progress.
+Use **Sync** with the same email on a configured site to keep course and Labs
+history available on both devices. Offline work is saved locally and sync
+resumes after the site reconnects. Keep a backup before clearing browser data.
+
+## Enable phone sync
+
+The Sync dialog signs in with an email code on the same site, and keeps the
+database connection string on the server. To bring this browser’s existing
+work into the account, select **Include this browser’s local study progress**
+when entering the first sign-in code. On a new phone, sign in with the same
+email and leave that import option clear. An overlap in edits offers a choice
+and preserves a downloadable recovery copy in Progress.
+
+1. Provision a dedicated Neon Auth branch and database. Apply
+   `server/schema.sql` using the database owner on that branch.
+2. Create an application login scoped to the progress table and configure
+   its pooled connection as `DATABASE_URL`. Set `NEON_AUTH_BASE_URL` to
+   that branch’s Managed Better Auth URL and generate a random
+   `NEON_AUTH_COOKIE_SECRET` of at least 32 characters. Use `.env.local`
+   for the local server or deployment environment variables for the hosted API.
+3. Add the site’s origin to the branch’s trusted domains. Configure the
+   production email sender and verify code delivery before launch.
+   [Managed Better Auth production checklist](https://neon.com/docs/auth/production-checklist)
+
+The API keeps authenticated snapshots per account, checks the expected
+revision before changing one, and applies a Postgres row policy for the session
+owner. Existing lesson and project IDs are preserved. The local development
+configuration and test records belong to the isolated `sync-dev` branch.
 
 ## Deploy on Vercel using GitHub
 
@@ -129,10 +203,10 @@ and local progress.
    Authenticate through GitHub normally; never place access tokens in the URL.
 3. Sign into Vercel, choose Add New → Project, and import the GitHub repository.
 4. Confirm the root directory is the repository root, framework preset is
-   **Other**, install command is empty, build command is empty, and output
+   **Other**, install command is `npm ci`, build command is empty, and output
    directory is **dist**. These settings are already in `vercel.json`.
-5. Deploy. No environment variables are required; `.env.example` is included
-   to document this. Open the generated Vercel URL and check the Study, Roadmap,
+5. Add the server variables from **Enable phone sync** if that deployment
+   should support accounts. Open the generated Vercel URL and check Study, Roadmap,
    Recall, Interview, Projects and Progress tabs.
 
 Official docs: https://vercel.com/docs/git and
@@ -144,45 +218,18 @@ history is not uploaded during deployment. Do not commit progress JSON files.
 
 ## Transfer your existing learning progress
 
-The original deployed website stores progress in the user’s browser, under
-`groundwork-java17-v2`; its theme is under `groundwork-color-theme`.
-The data is associated with the website origin and browser profile. Therefore,
-switching to a Vercel URL opens a fresh progress store. This archive cannot
-contain progress data from a browser we cannot access. To preserve it, export
-from the original site **before** you lose access or clear its browser data.
+Learning progress belongs to the website origin and browser profile. To take
+your history to another profile or deployment, open **Progress → Progress backup**
+in the browser you studied with and select **Download backup**.
 
-The unmodified version 8 has no built-in export/import interface. An optional
-helper, `tools/progress-transfer.js`, is included outside the deployed source.
-It reads/writes only the two Groundwork localStorage keys, creates a downloadable
-JSON file, and does not send anything over the network.
+Open the destination site and download its current progress if you need to keep
+it. Select **Choose backup**, review the prompt, and select **Restore backup**.
+The site reloads with the selected course history. The JSON file can include
+private notes, so keep it outside the repository.
 
-### Export from your existing site
-
-1. On the same device and browser profile where you have been studying, open
-   your existing Groundwork site.
-2. Read the full contents of `tools/progress-transfer.js` in a text editor.
-   It is a short standalone browser helper; it does not request credentials.
-3. Open Developer Tools → Console (F12 or Ctrl+Shift+J on Windows; browser
-   shortcuts differ). Execute the inspected helper on the Groundwork page to
-   open its temporary progress-transfer dialog. Never paste untrusted code into a
-   console or bypass your browser's self-XSS protections.
-4. Click **Download progress JSON**. Store the file privately outside the
-   repository. It includes your notes and all the saved progress data as it
-   exists on that browser, including recall dates and project milestones.
-5. Close the helper dialog.
-
-### Import on the new site
-
-1. Open the new Vercel URL in the browser where you want to study.
-2. If you already studied on that URL, use the helper to export its current
-   progress first so you have a separate recovery file.
-3. Execute the same inspected helper on the new Groundwork page.
-4. Choose **Choose backup to restore**, select your own exported JSON file, and
-   confirm replacement. The page reloads and reads the imported local progress.
-5. Verify your notes and progress. Store the old and new backup files privately.
-
-This is manual transfer, not automatic multi-device sync. Import replaces rather
-than merges the local learning history. Never import an unknown user's backup.
+The app accepts course backups from the original version 8 helper at
+`tools/progress-transfer.js`. Labs progress travels through the backup controls
+on each project's **Mastery & coverage** page.
 
 ## Source integrity
 

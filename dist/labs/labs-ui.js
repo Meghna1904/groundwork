@@ -8,7 +8,7 @@ const GroundworkLabs = (() => {
     ['revision','Flashcards'], ['mastery','Mastery & coverage']
   ];
   const model = labsModel;
-  const sessions = new Map();
+  const sessions = new Map(), baselines = new Map();
   let section = 'catalog', project, projectState, params = [], timer = null, stepIndex = 0;
   let newRun = false, activeRebuild, hints = 0, solution = false, selectedChallenge = 0, feedback;
   let query = '', category = '', onlySaved = false, mock = false, questionIndex = 0, assessment = '';
@@ -17,7 +17,7 @@ const GroundworkLabs = (() => {
   const escape = value => esc(value);
   const markup = (value, tag = 'p') => `<${tag}>${escape(value)}</${tag}>`;
   const code = value => `<pre class="labs-code"><code>${String(value).split('\n').map(highlight).join('\n')}</code></pre>`;
-  const storageKey = item => 'groundwork-labs-v1:' + item.id;
+  const storageKey = item => progressKey('groundwork-labs-v1:' + item.id);
   const path = (...parts) => '#'+['labs',...parts].map(encodeURIComponent).join('/');
   const url = (...parts) => path(project.id,...parts);
   const go = (label, parts, style = '') => `<a ${style ? `class="${style}"` : ''} href="${escape(url(...parts))}">${escape(label)}</a>`;
@@ -42,13 +42,24 @@ const GroundworkLabs = (() => {
         if (saved) data = model.normalize(JSON.parse(saved),item);
       } catch {}
       sessions.set(item.id,data);
+      baselines.set(item.id,structuredClone(data));
     }
     return sessions.get(item.id);
   }
 
-  function persist(item = project, data = projectState) {
+  function persist(item = project, data = projectState, replace = false) {
     try {
-      localStorage.setItem(storageKey(item),JSON.stringify(data));
+      const saved=storedProgress(storageKey(item));
+      const previous=saved?model.normalize(saved,item):model.blank();
+      const merged=replace?{value:data,conflicts:[]}:
+        mergeProgress(baselines.get(item.id)??previous,data,previous);
+      const next=model.normalize(merged.value,item,true);
+      archiveProgressDrafts(merged.conflicts.map(draft=>({...draft,path:[item.id,...draft.path]})));
+      localStorage.setItem(storageKey(item),JSON.stringify(next));
+      if(next!==data)Object.assign(data,next);
+      baselines.set(item.id,structuredClone(next));
+      sessions.set(item.id,data);
+      StudySync.schedule(true);
       return true;
     } catch {
       toast('Browser storage is unavailable. Export a backup to keep these changes.');
@@ -216,7 +227,7 @@ const GroundworkLabs = (() => {
     const [from,to,title,value,why,source] = scene.steps[stepIndex];
     const hotspots = website.hotspots(frameId);
     const percent = (number,size) => (number*100/size).toFixed(3)+'%';
-    return `${header('Website walkthrough','Click controls on the actual Snip screenshot to follow the request. Inputs and responses use local examples.')}
+    return `${header('Website walkthrough',`Click controls in screenshots of ${project.title} to see what the app does. Inputs and responses use local examples.`)}
       <nav class="labs-website-shortcuts" aria-label="Website scenarios">${website.shortcuts.map(([id,label]) =>
         `<a href="${url('website',id)}" ${scene.id===id ? 'aria-current="page"' : ''}>${escape(label)}</a>`).join('')}</nav>
       <div class="labs-website-mobile-status"><span><strong>${escape(title)}</strong><small>${stepIndex+1} of ${scene.steps.length} · ${escape(scene.http)}</small></span>${action('show-screen-trace','View trace')}</div>
@@ -224,7 +235,7 @@ const GroundworkLabs = (() => {
         <section class="labs-website-frame">
           <header class="labs-website-bar"><span class="labs-website-icon" aria-hidden="true"></span><strong>${escape(project.title)} frontend</strong><span class="labs-website-snapshot">Source ${escape(website.commit.slice(0,7))}</span></header>
           <div class="labs-website-image">
-            <img src="${escape(frame.asset)}" width="${frame.width}" height="${frame.height}" alt="${escape('Snip website during '+scene.title.toLowerCase())}" draggable="false">
+            <img src="${escape(frame.asset)}" width="${frame.width}" height="${frame.height}" alt="${escape(project.title+' website during '+scene.title.toLowerCase())}" draggable="false">
             ${hotspots.map(({key,label,target,box:[x,y,w,h]}) =>
               `<a class="labs-website-hotspot" data-hotspot="${escape(key)}" href="${url('website',target)}" aria-label="${escape(label)}" title="${escape(label)}" style="left:${percent(x,frame.width)};top:${percent(y,frame.height)};width:${percent(w,frame.width)};height:${percent(h,frame.height)}"></a>`).join('')}
           </div>
@@ -296,7 +307,7 @@ const GroundworkLabs = (() => {
       }
       node.files.push(file);
     }
-    const fileLink = file => `<a href="${url('source',file.id,file.ranges[0][0])}" ${file===current ? 'aria-current="page"' : ''} title="${escape(file.path)}">
+    const fileLink = file => `<a href="${url('source',file.id,file.ranges[0]?.[0] || 1)}" ${file===current ? 'aria-current="page"' : ''} title="${escape(file.path)}">
       <span>${escape(file.path.split('/').at(-1))}</span><small>${file.ranges.filter(([start]) => projectState.read[model.rangeId(file.id,start)]).length}/${file.ranges.length}</small></a>`;
     function folder(node, dir, prefix) {
       let branch = node;
@@ -322,7 +333,7 @@ const GroundworkLabs = (() => {
     const file = files.find(item => item.id === params[0]) || files.find(item => item.id === project.defaultFile) || files[0];
     const requestedLine = Number(params[1]);
     const line = Number.isSafeInteger(requestedLine) && requestedLine>=1
-      ? Math.min(file.lines.length,requestedLine) : file.ranges[0][0];
+      ? Math.min(file.lines.length,requestedLine) : file.ranges[0]?.[0] || 1;
     const range = file.ranges.find(([start,end]) => line>=start && line<=end);
     const rangeKey = range ? model.rangeId(file.id,range[0]) : '';
     const context = project.blockContext?.[rangeKey];
@@ -332,7 +343,7 @@ const GroundworkLabs = (() => {
       <div class="labs-source-grid"><aside class="labs-panel labs-file-tree" aria-label="Repository files">
         <form data-form="source-search" class="labs-search"><label for="labs-file-filter">Filter files</label><div><input id="labs-file-filter" name="query" value="${escape(sourceQuery)}" type="search"><button class="outline-btn">Filter</button></div></form>
         ${fileTree(matching,file) || '<p>No matching files.</p>'}
-        <details><summary>Generated files and logs (${project.source.excluded.length})</summary>${markup(project.exclusions)}<ul class="labs-exclusions">${project.source.excluded.map(item => `<li>${escape(item)}</li>`).join('')}</ul></details>
+        <details><summary>Excluded files (${project.source.excludedCount ?? project.source.excluded.length})</summary>${markup(project.exclusions)}<ul class="labs-exclusions">${project.source.excluded.map(item => `<li>${escape(item)}</li>`).join('')}</ul></details>
       </aside><div class="labs-source-pane"><section class="labs-code-card">
         <div class="labs-code-header"><span>${escape(file.path)}</span><a href="${escape(project.source.repository+'/blob/'+project.source.commit+'/'+file.path+'#L'+line)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
         <div class="labs-code-lines" aria-label="Source lines" tabindex="0">${file.lines.map((row,index) => {
@@ -381,7 +392,7 @@ const GroundworkLabs = (() => {
         <div class="labs-controls">${fields.filter(item=>item.type==='checkbox').map(item => `<label><input type="checkbox" name="${escape(item.id)}" ${simInput[item.id] ? 'checked' : ''}> ${escape(item.title)}</label>`).join('')}
           <button class="solid-btn lime">Send request</button></div></form>`)}
       <div class="labs-split labs-sim-results">${panel(`<h2>${result ? 'Last request' : 'Example request'}</h2>${code(result?.request || simulator.describe(simulation,simInput))}`)}
-      ${panel(`<h2>Response</h2>${result ? `<div role="status"><strong>HTTP ${result.status}</strong>${code([Object.entries(result.headers).map(([key,val]) => key+': '+val).join('\n'),result.body===null ? '' : (typeof result.body==='string' ? result.body : JSON.stringify(result.body,null,2))].filter(Boolean).join('\n\n') || '(No response body)')}${markup(result.detail)}</div>` : '<p>Send a request to see its outcome.</p>'}`)}</div>
+      ${panel(`<h2>Response</h2>${result ? `<div role="status"><strong>${escape(result.statusLabel || 'HTTP '+result.status)}</strong>${code([Object.entries(result.headers).map(([key,val]) => key+': '+val).join('\n'),result.body===null ? '' : (typeof result.body==='string' ? result.body : JSON.stringify(result.body,null,2))].filter(Boolean).join('\n\n') || '(No response body)')}${markup(result.detail)}</div>` : '<p>Run an example to see its outcome.</p>'}`)}</div>
       ${panel(`<div class="labs-controls"><h2>Fixture state</h2>${simulator.controls.map(([id,label])=>action('sim-control',label,{value:id})).join('')}</div>
         ${markup(display.summary)}${display.tables.map(([name,columns,rows])=>markup(name,'h3')+(rows.length ? table(columns,rows.map(row=>row.map(escape))) : '<p>No fixture entries.</p>')).join('')}`)}
       ${(simulator.exercises || []).map(exerciseMarkup).join('')}`;
@@ -518,7 +529,7 @@ const GroundworkLabs = (() => {
       ${panel(`<h2>Bookmarks</h2>${bookmarked.length ? `<div class="labs-refs">${bookmarked.map(item => go(item.title,item.link)).join('')}</div>` : '<p>Bookmark a lesson, flow or source block from its mastery checklist.</p>'}`)}
       ${panel(`<h2>Topic mastery</h2>${table(['Topic','Criteria'],topics.map(item => [go(item.title,item.link),`${topic(item.id).flags.filter(Boolean).length} / 8`]))}`)}
       ${panel(`<h2>Source coverage</h2>${table(['Path','Explained','Reviewed'],project.source.files.map(file => [
-        ref([file.id,file.ranges[0][0]],file.path), file.ranges.length+' blocks',
+        ref([file.id,file.ranges[0]?.[0] || 1],file.path), file.ranges.length ? file.ranges.length+' blocks'+(file.coverageComplete===false ? ' · partial' : '') : 'Source available · annotation pending',
         `${file.ranges.filter(([start]) => projectState.read[model.rangeId(file.id,start)]).length} / ${file.ranges.length}`
       ]))}${markup(project.exclusions)}`)}
       ${panel(`<h2>Project progress backup</h2><p>Export your checklists, notes, bookmarks, challenge results and review dates. Import replaces this project’s local progress.</p>
@@ -780,7 +791,7 @@ const GroundworkLabs = (() => {
       if (item!==project || section!=='mastery' || view!=='labs') return;
       if (!confirm(`Replace local ${item.title} progress with this backup?`)) {
         importMessage = 'Import canceled.';
-      } else if (persist(item,data)) {
+      } else if (persist(item,data,true)) {
         sessions.set(item.id,data);
         projectState = data;
         importMessage = 'Project progress restored.';
@@ -791,5 +802,10 @@ const GroundworkLabs = (() => {
     if (item===project && section==='mastery' && view==='labs') render(true);
   }
 
-  return {mount,leave:clearAnimation,dashboard,projectLink};
+  function reloadProgress(){
+    sessions.clear();
+    baselines.clear();
+    if(project)projectState=read(project);
+  }
+  return {mount,leave:clearAnimation,dashboard,projectLink,reloadProgress};
 })();

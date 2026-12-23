@@ -115,21 +115,40 @@ function projectCount(p){return p.stages.filter((_,i)=>state.projectDone?.[proje
 function renderProjects(){
  const p=projectTracks.find(x=>x.id===selectedProject)||projectTracks[0],done=projectCount(p),total=projectTracks.reduce((n,x)=>n+x.stages.length,0),allDone=projectTracks.reduce((n,x)=>n+projectCount(x),0);
  const list=xs=>'<ul>'+xs.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul>';
- $("#main").innerHTML='<section class="hero project-hero"><div><div class="micro">Applied engineering</div><h1>Build what you understand.</h1><p>Five guided projects. Each milestone has a requirement, implementation task and independent verification. Use a separate local repository or review an existing project.</p></div><div class="hero-number">'+allDone+' / '+total+'<small>MILESTONES VERIFIED</small></div></section>'+
- '<div class="project-picker" aria-label="Choose a project">'+projectTracks.map(x=>'<button data-project="'+x.id+'" aria-pressed="'+(x.id===p.id)+'" class="project-select '+(x.id===p.id?"selected":"")+'"><span class="micro">'+esc(x.difficulty)+'</span><strong>'+esc(x.name)+'</strong><span>'+projectCount(x)+'/'+x.stages.length+' verified</span><div class="track"><div style="width:'+100*projectCount(x)/x.stages.length+'%"></div></div></button>').join("")+'</div>'+
+ $("#main").innerHTML='<section class="hero project-hero"><div><h1>Guided projects</h1><p>Build a backend project in your own repository. Each milestone includes an implementation task and an acceptance test.</p><div class="iq-hero-actions"><a class="outline-btn" href="#project-2029">Project 2029 ↗</a></div></div><div class="hero-number">'+allDone+' / '+total+'<small>MILESTONES MARKED COMPLETE</small></div></section>'+
+ '<div class="project-picker" aria-label="Choose a project">'+projectTracks.map(x=>'<button data-project="'+x.id+'" aria-pressed="'+(x.id===p.id)+'" class="project-select '+(x.id===p.id?"selected":"")+'"><span class="micro">'+esc(x.difficulty)+'</span><strong>'+esc(x.name)+'</strong><span>'+projectCount(x)+'/'+x.stages.length+' marked complete</span><div class="track"><div style="width:'+100*projectCount(x)/x.stages.length+'%"></div></div></button>').join("")+'</div>'+
  '<section class="project-detail"><div class="section-header"><div><span class="micro">'+esc(p.stack)+'</span><h2>'+esc(p.name)+'</h2><p class="section-title-desc">'+esc(p.goal)+'</p></div><span class="pill">'+done+'/'+p.stages.length+' complete</span></div>'+
  '<article class="panel project-brief"><h3>Real-world scenario</h3><p>'+esc(p.useCase)+'</p><h3>Scope and acceptance criteria</h3>'+list(p.requirements)+(labsFeature()?.projectLink(p.id)||"")+'</article>'+
  '<div class="project-design-grid"><article class="panel"><h3>Proposed architecture</h3><div class="project-flow">'+p.architecture.map((x,i)=>'<div class="project-component"><span class="project-node">'+esc(x)+'</span></div>').join("")+'</div><p class="small">Illustrative dependency or request path; not a mandatory final design.</p></article>'+
  '<article class="panel"><h3>Starter domain / data model</h3>'+list(p.models)+'</article></div>'+
  '<article class="panel project-starter"><h3>Starter contract</h3><pre><code>'+esc(p.starter)+'</code></pre><details><summary>Reveal architecture hint (after planning your own solution)</summary><p>'+esc(p.hint)+'</p></details></article>'+
  '<section class="project-milestones"><div class="section-header"><div><h2>Build and verify</h2><p class="section-title-desc">Check a milestone only after its acceptance test passes independently.</p></div></div>'+p.stages.map((m,i)=>{
- const key=projectStageKey(p,i),finished=!!state.projectDone?.[key];const links=(m.links||[]).filter(id=>byId[id]);
- return '<article class="panel project-stage '+(finished?'done':'')+'"><div class="project-stage-head"><span class="project-stage-number">'+(i+1)+'</span><div><h3>'+esc(m.name)+'</h3><span class="small">'+(finished?'Verified':'Not yet verified')+'</span></div><label class="stage-check"><input type="checkbox" data-project-check="'+i+'" '+(finished?'checked':'')+'> Verified independently</label></div><p>'+esc(m.task)+'</p><div class="project-acceptance"><strong>Acceptance test</strong><p>'+esc(m.test)+'</p></div><div class="project-lesson-links">'+links.map(id=>'<button class="outline-btn" data-project-lesson="'+id+'">'+esc(byId[id].title)+'</button>').join("")+(m.linkPart?'<button class="outline-btn" data-project-part="'+m.linkPart+'">Study '+esc(partName(parts.find(a=>a.number===m.linkPart)))+'</button>':"")+'</div></article>';
+ const key=projectStageKey(p,i),finished=!!state.projectDone?.[key],evidence=state.projectEvidence?.[key];
+ const links=(m.links||[]).filter(id=>byId[id]);
+ return '<article class="panel project-stage '+(finished?'done':'')+'"><div class="project-stage-head"><span class="project-stage-number">'+(i+1)+'</span><div><h3>'+esc(m.name)+'</h3><span class="small">'+(evidence?'Test evidence recorded':finished?'Marked complete':'Open')+'</span></div><label class="stage-check"><input type="checkbox" data-project-check="'+i+'" '+(finished?'checked':'')+'> Mark complete</label></div><p>'+esc(m.task)+'</p><div class="project-acceptance"><strong>Acceptance test</strong><p>'+esc(m.test)+'</p></div><details class="project-stage-evidence"><summary>Record acceptance test evidence</summary><form class="atl-form" data-project-evidence="'+i+'"><label>What passed? Include the test command or repeatable steps and actual result.<textarea name="result" rows="3" maxlength="1600">'+esc(evidence?.text)+'</textarea></label><button class="outline-btn" type="submit">Save test result</button><span class="small" role="status"></span></form></details><div class="project-lesson-links">'+links.map(id=>'<button class="outline-btn" data-project-lesson="'+id+'">'+esc(byId[id].title)+'</button>').join("")+(m.linkPart?'<button class="outline-btn" data-project-part="'+m.linkPart+'">Study '+esc(partName(parts.find(a=>a.number===m.linkPart)))+'</button>':"")+'</div></article>';
  }).join("")+'</section>'+
  '<div class="project-design-grid"><article class="panel"><h3>Defend your design in an interview</h3>'+list(p.defense)+'<p class="small">Explain each answer aloud, justify alternatives and show actual test evidence.</p></article><article class="panel project-notes"><h3>Project log</h3><p class="small">Write your repo link, design decisions, test results and next task. Saved in this browser.</p><textarea id="projectLog" placeholder="Repo, decisions, evidence…">'+esc(state.projectNotes?.[p.id]||"")+'</textarea></article></div>'+
  '<div class="panel"><h3>Delivery checklist</h3>'+list(["A README with requirements, installation, local configuration and example usage.","Test evidence for normal and failure paths; clear instructions for running it from a fresh clone.","A diagram and a short design decisions log, including trade-offs and known limitations.","Small meaningful commits, no committed secrets, and a reproducible local demonstration."])+'<p class="small">The website guides your implementation; it does not create, execute or grade the repository.</p></div></section>';
- $("#main").querySelectorAll("[data-project]").forEach(b=>b.addEventListener("click",()=>{selectedProject=b.dataset.project;renderProjects();}));
+ $("#main").querySelectorAll("[data-project]").forEach(b=>b.addEventListener("click",()=>{
+  if(selectedProject!==b.dataset.project){
+   selectedProject=b.dataset.project;
+   history.pushState(null,"",viewHash("projects"));
+   renderProjects();
+   $(`[data-project="${selectedProject}"]`).focus({preventScroll:true});
+  }
+ }));
  $("#main").querySelectorAll("[data-project-check]").forEach(b=>b.addEventListener("change",()=>{const i=Number(b.dataset.projectCheck);state.projectDone[projectStageKey(p,i)]=b.checked;save();renderProjects();document.querySelectorAll("[data-project-check]")[i]?.focus({preventScroll:true});}));
+ $("#main").querySelectorAll("[data-project-evidence]").forEach(form=>form.addEventListener("submit",event=>{
+  event.preventDefault();
+  const result=form.elements.result.value.trim(),status=form.querySelector('[role="status"]');
+  if(result&&result.length<24){status.textContent="Include a repeatable test and its actual result.";form.elements.result.focus();return;}
+  const key=projectStageKey(p,Number(form.dataset.projectEvidence));
+  if(result)state.projectEvidence[key]={text:result,at:Date.now()};
+  else delete state.projectEvidence[key];
+  save();
+  form.closest("article").querySelector(".project-stage-head .small").textContent=result?"Test evidence recorded":state.projectDone[key]?"Marked complete":"Open";
+  status.textContent=result?"Acceptance evidence saved.":"Acceptance evidence cleared.";
+ }));
  $("#main").querySelectorAll("[data-project-lesson]").forEach(b=>b.addEventListener("click",()=>openLesson(b.dataset.projectLesson)));
  $("#main").querySelectorAll("[data-project-part]").forEach(b=>b.addEventListener("click",()=>{const pt=parts.find(x=>x.number===Number(b.dataset.projectPart));if(pt)openLesson(firstUnmastered(pt));}));
  $("#projectLog").addEventListener("input",e=>{state.projectNotes[p.id]=e.target.value;save();});

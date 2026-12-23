@@ -2,7 +2,7 @@
   "name": "groundwork-engineering-mastery",
   "version": "8.0.0",
   "private": true,
-  "description": "Exact static source of Groundwork: Engineering Mastery, deployed version 8.",
+  "description": "Engineering mastery with offline study and optional Neon progress sync.",
   "scripts": {
     "dev": "node tools/serve.mjs",
     "start": "node tools/serve.mjs",
@@ -10,6 +10,11 @@
     "check": "node tools/check.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@neon/auth": "0.9.0",
+    "@vercel/functions": "4.0.7",
+    "pg": "8.23.1"
   }
 }

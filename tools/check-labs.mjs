@@ -4,7 +4,8 @@ import vm from 'node:vm';
 
 const files = [
   'snip-source.js','snip-code.js','snip-lessons.js','snip-interview.js','snip-practice.js',
-  'snip-screen-assets.js','snip-website.js','labs-model.js'
+  'snip-screen-assets.js','snip-website.js','project-course.js','mood-source.js','stego-source.js',
+  'project-screens.js','mood-course.js','stego-course.js','labs-model.js'
 ];
 const context = vm.createContext({structuredClone});
 for (const file of files) {
@@ -154,3 +155,34 @@ assert.equal(encoding.summary,'Code ba');
 assert.equal(encoding.rows.length,2);
 assert.equal(model.interviewEvidence(interview[0],'A GET with 302 and Location').matches.includes('302'),true);
 console.log(`PASS: Snip snapshot, ${interview.length} interview questions, source coverage, project progress, and request simulation.`);
+
+const mediaList=JSON.parse(fs.readFileSync(new URL('../dist/labs/project-offline-media.json',import.meta.url),'utf8'));
+const additional=vm.runInContext('labsProjects.slice(1)',context);
+assert.equal(additional.length,2);
+for (const course of additional) {
+  assert.ok(course.interview.length>=150,course.title);
+  unique(course.interview.map(item=>item.id));
+  unique(course.source.files.map(file=>file.path));
+  const paths=new Map(course.source.files.map(file=>[file.id,file]));
+  const links=course.flows.flatMap(flow=>flow.steps.map(step=>step[5]))
+    .concat(course.interview.map(item=>item.ref),course.routes.map(row=>row[4]));
+  for(const [id,line] of links) assert.ok(line>=1 && line<=paths.get(id)?.lines.length,id);
+  assert.equal(course.website.commit,course.source.commit);
+  for(const [id,frame] of Object.entries(course.website.frames)) {
+    assert.ok(mediaList.includes(frame.asset),frame.asset);
+    const png=fs.readFileSync(new URL('../dist/'+frame.asset,import.meta.url));
+    assert.equal(png.readUInt32BE(16),frame.width,id);
+    assert.equal(png.readUInt32BE(20),frame.height,id);
+    for(const {target,box:[x,y,w,h]} of course.website.hotspots(id)){
+      assert.ok(x>=0 && y>=0 && w>0 && h>0 && x+w<=frame.width && y+h<=frame.height,id);
+      assert.ok(course.website.scenes.some(scene=>scene.id===target),target);
+    }
+  }
+  for(const scene of course.website.scenes) {
+    assert.ok(scene.steps.length && scene.frames.every(key=>course.website.frames[key]),scene.id);
+    if(scene.done) assert.ok(course.website.frames[scene.done],scene.id);
+  }
+  assert.equal(model.progress(course,model.blank()).mastered,0);
+  assert.equal(model.progress(course,model.blank()).files,0);
+  console.log(`PASS: ${course.title}, ${course.interview.length} source-linked questions, distinct progress, and screenshot frames.`);
+}

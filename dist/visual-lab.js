@@ -1,5 +1,5 @@
 /* Groundwork's original animated technical schematics. These are illustrative state traces, not runnable interpreters. */
-const visualParts=new Set([1,3,6,7,8,9,10,11,12,13,14,15]);
+const visualParts=new Set([1,3,6,7,8,9,10,11,12,13,14,15,16]);
 const sceneKinds={
  runtime:"runtime",types:"memory",control:"array",methods:"memory",memory:"memory",strings:"memory",objects:"memory",
  encapsulation:"pipeline",inheritance:"hierarchy",polymorphism:"pipeline",contracts:"pipeline",modifiers:"class-state",

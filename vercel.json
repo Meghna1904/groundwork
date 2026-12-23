@@ -1,7 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "",
+  "installCommand": "npm ci",
   "buildCommand": "",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "rewrites": [
+    {"source": "/api/auth/:route*", "destination": "/api/index?route=auth/:route*"},
+    {"source": "/api/sync/:route", "destination": "/api/index?route=sync/:route"},
+    {"source": "/api/sync", "destination": "/api/index?route=sync"}
+  ]
 }

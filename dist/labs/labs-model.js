@@ -88,7 +88,7 @@ const labsModel = (() => {
       total:topics.length,
       read:Object.keys(data.read).length,
       ranges:files.reduce((total,file) => total+file.ranges.length,0),
-      files:files.filter(file => file.ranges.every(([from]) => data.read[rangeId(file.id,from)])).length,
+      files:files.filter(file => file.coverageComplete!==false && file.ranges.length && file.ranges.every(([from]) => data.read[rangeId(file.id,from)])).length,
       due:project.lessons.filter(item => !data.reviews[item.id] || data.reviews[item.id].due <= now).length
     };
   }
@@ -286,4 +286,4 @@ const labsProjects = [{
   },
   scope:'This commit implements synchronous requests, public analytics and a local token bucket. The inspected source contains no user accounts, roles, background tasks, queue or performance benchmark. Docker Compose and Render describe intended deployment wiring.',
   exclusions:'Maven target/ contains compiled classes, copied resources, compiler lists and test reports. spring_log.txt contains runtime output. The explorer lists their paths and does not distribute their contents.'
-}];
+}, ...(typeof moodCourse==='undefined' ? [] : [moodCourse]), ...(typeof stegoCourse==='undefined' ? [] : [stegoCourse])];

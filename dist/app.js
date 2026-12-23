@@ -3,24 +3,67 @@ const $=s=>document.querySelector(s);
 const esc=x=>String(x??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 function labsFeature(){try{return GroundworkLabs;}catch{return null;}}
 const STORE="groundwork-java17-v2";
-let state={current:"runtime",checks:{},quiz:{},quizAnswers:{},notes:{},reviews:{},visited:{},interviews:{},interviewSaved:{},visualSeen:{},teachDepth:{},dsaSolved:{},masteryV2:{},masteryReady:{},masteryFollowups:{},masteryRetention:{},projectDone:{},projectNotes:{}};
-try{const saved=JSON.parse(localStorage.getItem(STORE));if(saved&&typeof saved==="object"){state={...state,...saved};if(!byId[state.current])state.current="runtime";}}catch{}
-function save(){try{localStorage.setItem(STORE,JSON.stringify(state));}catch{}}
+const emptyCourseState={current:"runtime",checks:{},quiz:{},quizAnswers:{},notes:{},reviews:{},visited:{},interviews:{},interviewActivity:{},interviewSaved:{},visualSeen:{},teachDepth:{},dsaSolved:{},masteryV2:{},masteryReady:{},masteryFollowups:{},masteryRetention:{},projectDone:{},projectNotes:{},savedLessons:{},recentLessons:[],lessonActivity:{},lessonCompletion:{},lessonEvidence:{},projectEvidence:{},learningTarget:"",atlassian2029:{},lastByPart:{},debugNotes:{}};
+let state=readLocalCourse(emptyCourseState);
+let persistedCourse=structuredClone(state);
+function save(){
+ try{
+  const local=readLocalCourse(emptyCourseState);
+  const merged=sameProgress(local,persistedCourse)?{value:state,conflicts:[]}:mergeProgress(persistedCourse,state,local);
+  const drafts=merged.conflicts.filter(item=>item.path.some(key=>["notes","projectNotes","debugNotes","lessonEvidence"].includes(key)));
+  archiveProgressDrafts(drafts);
+  localStorage.setItem(progressKey(STORE),JSON.stringify(merged.value));
+  state=merged.value;
+  persistedCourse=structuredClone(state);
+  StudySync.schedule(true);
+  return true;
+ }catch{toast("Progress could not be saved in this browser.");return false;}
+}
+function reloadCourseProgress(){
+ const stored=readLocalCourse(emptyCourseState);
+ const previous=state;
+ const merged=mergeProgress(persistedCourse,state,stored);
+ try{archiveProgressDrafts(merged.conflicts);}catch{}
+ state=merged.value;
+ persistedCourse=structuredClone(stored);
+ for(const [selector,map,key] of [["#notes","notes",active],["#debugNotes","debugNotes",active],["#projectLog","projectNotes",selectedProject]]){
+  const field=$(selector);
+  if(field&&field.value===(previous[map]?.[key]??""))field.value=state[map]?.[key]??"";
+ }
+ if(view==="study"){
+  updateLessonCompletion(active);
+  updateSavedLesson(active);
+  updateLearningEvidenceStatus(active);
+  if(!$("#checklist").contains(document.activeElement)&&!sameProgress(masteryFlags(active,previous),masteryFlags(active))){
+   renderChecklist(false);
+  }
+  updateSidebar();
+ }
+ if(view==="project-2029")refreshCareerProjection();
+ if(!$("#main").contains(document.activeElement)&&!sameProgress(previous,state)){
+  if(view==="home")renderWorkspace();
+  if(view==="progress"&&$("#progressBackupConfirm").hidden)renderProgress();
+ }
+ if(view!=="study"){active=state.current;courseProgress();}
+}
 function doneCount(id){return masteryFlags(id).filter(Boolean).length;}
-const mastered=id=>doneCount(id)===8;
+const mastered=id=>learningStatus(state,id).mastered;
 const masterTotal=()=>lessons.filter(l=>mastered(l.id)).length;
-let view="study",active=state.current,step=0,playTimer=null,choices=[null,null],revealed=false;
-let reviewMode="due",reviewPart=0,reviewIds=[],reviewIndex=0,reviewRevealed=false,reviewedSession=new Set();
+let view="home",active=state.current,step=0,playTimer=null,choices=[null,null],revealed=false,lessonCompany=null;
+let reviewMode="due",reviewPart=0,reviewCompany=null,reviewIds=[],reviewIndex=0,reviewRevealed=false,reviewAttempt="",reviewEligible=false,reviewPriorExposure=null,reviewOpenedAt=null,reviewedSession=new Set();
 let toastTimer;
 function toast(message){const el=$("#toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2000);}
 function stopPlay(){if(playTimer){clearInterval(playTimer);playTimer=null;}}
 function formatDate(d){return new Date(d).toLocaleDateString(undefined,{month:"short",day:"numeric"});}
-function due(id){return !state.reviews[id]||state.reviews[id].due<=Date.now();}
+function due(id){const date=learningReviewDate(state,id);return date==null||date<=Date.now();}
 function courseProgress(){
- const count=masterTotal();
- $("#topCount").textContent=count+" / "+lessons.length+" mastered";
- $("#topBar").style.width=(count/lessons.length*100)+"%";
- document.querySelectorAll(".tab").forEach(b=>{b.classList.toggle("active",b.dataset.view===view);b.setAttribute("aria-current",b.dataset.view===view?"page":"false");});
+ $(".tab[data-view=study]").href=lessonHash(active);
+ document.querySelectorAll(".tab").forEach(tab=>{
+  const current=tab.dataset.view===view;
+  tab.classList.toggle("active",current);
+  if(current)tab.setAttribute("aria-current","page");
+  else tab.removeAttribute("aria-current");
+ });
 }
 function currentPart(){return partOf(active);}
 function partName(p){return "Part "+String(p.number).padStart(2,"0");}
@@ -40,30 +83,111 @@ function updateSidebar(){
  $("#curriculum").querySelectorAll("[data-lesson]").forEach(b=>b.addEventListener("click",()=>openLesson(b.dataset.lesson)));
  courseProgress();
 }
-function closeMenu(){ $("#side").classList.remove("open");$("#scrim").hidden=true;$("#menuToggle").setAttribute("aria-expanded","false");}
-$("#menuToggle").addEventListener("click",()=>{const open=$("#side").classList.toggle("open");$("#scrim").hidden=!open;$("#menuToggle").setAttribute("aria-expanded",String(open));});
-$("#scrim").addEventListener("click",closeMenu);
+function closeMenu(restoreFocus=false){
+ const wasOpen=$("#side").classList.contains("open");
+ $("#side").classList.remove("open");
+ $("#scrim").hidden=true;
+ $("#main").inert=false;
+ $("#menuToggle").setAttribute("aria-expanded","false");
+ $("#menuToggle").setAttribute("aria-label","Open curriculum");
+ if(restoreFocus&&wasOpen)$("#menuToggle").focus();
+}
+$("#menuToggle").addEventListener("click",()=>{
+ if($("#side").classList.contains("open"))return closeMenu(true);
+ $("#side").classList.add("open");
+ $("#scrim").hidden=false;
+ $("#main").inert=true;
+ $("#menuToggle").setAttribute("aria-expanded","true");
+ $("#menuToggle").setAttribute("aria-label","Close curriculum");
+ $("#partSelect").focus();
+});
+$("#scrim").addEventListener("click",()=>closeMenu(true));
+window.matchMedia("(max-width: 900px)").addEventListener("change",()=>closeMenu());
+document.addEventListener("keydown",event=>{
+ if(event.key==="Escape"&&!$("#siteSearch").open)closeMenu(true);
+});
 $("#search").addEventListener("input",updateSidebar);
 $("#partSelect").innerHTML=parts.map(p=>'<option value="'+p.number+'">'+partName(p)+" · "+esc(p.short)+'</option>').join("");
 $("#partSelect").addEventListener("change",()=>{const p=parts.find(p=>p.number===Number($("#partSelect").value));if(p){$("#search").value="";openLesson(state.lastByPart?.[p.number]&&p.ids.includes(state.lastByPart[p.number])?state.lastByPart[p.number]:firstUnmastered(p));$("#side").scrollTop=0;}});
-document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
- if(b.dataset.view==="labs"&&view!=="labs"){location.hash="labs";return;}
- setView(b.dataset.view);
-}));
-$("#brandLink").addEventListener("click",e=>{e.preventDefault();setView("roadmap");});
-function setView(v,scroll=true){stopPlay();closeMenu();const labs=labsFeature();labs?.leave();view=v;document.body.classList.toggle("labs-view",v==="labs");
- if((v!=="labs"&&/^#labs(?:\/|$)/.test(location.hash))||(v!=="study"&&location.hash.startsWith("#lesson/")))history.replaceState(null,"",location.pathname+location.search);
+$(".skip-link").addEventListener("click",event=>{
+ event.preventDefault();
+ closeMenu();
+ $("#main").focus();
+});
+function viewHash(v){
+ if(v==="study")return lessonHash(active);
+ if(v==="review"&&reviewCompany)return companyReviewHash(reviewCompany,reviewMode);
+ if(v==="review"&&reviewMode!=="due")return "#review/"+reviewMode;
+ if(v==="interview"&&iqFilters.lesson)return "#interview/lesson/"+iqFilters.lesson;
+ if(v==="projects")return "#projects/"+selectedProject;
+ return "#"+v;
+}
+function setView(v,scroll=true,hash=viewHash(v)){
+ stopPlay();
+ closeMenu();
+ const labs=labsFeature();
+ labs?.leave();
+ atlLeave();
+ if(hash&&location.hash!==hash)history.pushState(null,"",hash);
+ view=v;
+ document.body.dataset.view=v;
+ document.body.classList.toggle("labs-view",v==="labs");
  if(v!=="study"||!visualParts.has(partOf(active).number))document.body.classList.remove("vl-focus");
- if(v==="study")renderLesson();else if(v==="review"){reviewedSession=new Set();reviewIndex=0;reviewRevealed=false;reviewPart=currentPart().number;buildReviewList();renderReview();}else if(v==="roadmap")renderRoadmap();else if(v==="interview")renderInterview();else if(v==="projects")renderProjects();else if(v==="labs"){if(labs)labs.mount();else renderLabsUnavailable();}else renderProgress();
- updateSidebar();if(scroll)window.scrollTo({top:0,behavior:"instant"});
+ const renderers={
+  home:renderWorkspace,
+  study:renderLesson,
+  roadmap:renderRoadmap,
+  interview:renderInterview,
+  projects:renderProjects,
+  progress:renderProgress,
+  "project-2029":atlRender,
+  labs:()=>labs?labs.mount():renderLabsUnavailable(),
+  review:renderReviewSession
+ };
+ renderers[v]();
+ document.title=v==="study"?byId[active].title+" · Groundwork":
+  v==="home"?"Groundwork · Engineering Mastery":
+  (v==="project-2029"?"Project 2029":document.querySelector(`.tab[data-view="${v}"]`).textContent)+" · Groundwork";
+ if(v==="study")updateSidebar();
+ else courseProgress();
+ if(scroll){
+  $("#main").focus({preventScroll:true});
+  window.scrollTo({top:0,behavior:"instant"});
+ }
 }
 function renderLabsUnavailable(){
- $("#main").innerHTML='<section class="panel"><h1>Groundwork Labs couldn’t load</h1><p>Reload this page. If you’re running Groundwork locally and just updated it, restart the local server first.</p><button class="outline-btn" id="retryLabs">Reload Labs</button></section>';
+ $("#main").innerHTML='<section class="panel"><h1>Groundwork Labs couldn’t load</h1><p>Reload the page to try again.</p><button class="outline-btn" id="retryLabs">Reload Labs</button></section>';
  $("#retryLabs").addEventListener("click",()=>location.reload());
 }
-function openLesson(id){
- if(!byId[id])return;stopPlay();const changedPart=partOf(active).number!==partOf(id).number;active=id;state.current=id;state.lastByPart={...state.lastByPart,[partOf(id).number]:id};state.visited[id]=true;save();if(changedPart){$("#search").value="";$("#side").scrollTop=0;}step=0;choices=[null,null];revealed=false;
- setView("study");
+function lessonHash(id,section="",company=null){
+ return "#lesson/"+encodeURIComponent(id)+(section?"/"+encodeURIComponent(section):"")+(company?"/from/"+company.id:"");
+}
+function openLesson(id,section="",fromRoute=false,scroll=true){
+ if(!Object.hasOwn(byId,id))return;
+ const changedPart=partOf(active).number!==partOf(id).number;
+ const changedLesson=view!=="study"||active!==id;
+ active=id;
+ if(changedPart){
+  $("#search").value="";
+  $("#side").scrollTop=0;
+ }
+ if(changedLesson||!section){
+  step=0;
+  choices=[null,null];
+  revealed=false;
+  setView("study",scroll&&!section,fromRoute?null:lessonHash(id,section,lessonCompany));
+ }else if(!fromRoute&&location.hash!==lessonHash(id,section,lessonCompany)){
+  history.pushState(null,"",lessonHash(id,section,lessonCompany));
+ }
+ if(section){
+  const target=document.getElementById(section);
+  if(target&&$("#main").contains(target)){
+   if(section==="learning-evidence")target.querySelector("details").open=true;
+   if(!target.hasAttribute("tabindex"))target.tabIndex=-1;
+   target.focus({preventScroll:true});
+   target.scrollIntoView({block:"start",behavior:"instant"});
+  }
+ }
 }
 function highlight(str){
  // Tokenize independently, escape all content before inserting markup.
@@ -102,6 +226,7 @@ function bindDepth(l){
  }
  if(mode==="advanced")body+='<aside class="pitfall"><span class="warn-icon">!</span><div><strong>Watch out</strong><span>'+esc(l.pitfall)+'</span></div></aside>';
  $("#depthContent").innerHTML=body+'<div class="depth-actions"><a class="outline-btn" href="#lab">Explore the animated walkthrough</a>'+(i<2?'<button id="deeper" class="solid-btn lime">Next level: '+backendLevels[i+1].label+'</button>':'<a class="solid-btn lime" href="#practice">Test your understanding</a>')+'</div>';
+ linkLessonSections($("#depthContent"),l.id);
  if($("#deeper"))$("#deeper").addEventListener("click",()=>choose(levels[i+1]));
  };
  function choose(id){mode=id;state.teachDepth={...state.teachDepth,[l.id]:id};save();render();}
@@ -112,12 +237,19 @@ function renderLesson(){
  const l=byId[active]; if(!l)return;
  const p=partOf(l.id),idx=p.ids.indexOf(l.id),unit=p.groups.find(u=>u.ids.includes(l.id)),globalIdx=lessons.indexOf(l);
  const prev=lessons[globalIdx-1],next=lessons[globalIdx+1];
- state.visited[l.id]=true;state.lastByPart={...state.lastByPart,[p.number]:l.id};save();
+ state.current=l.id;
+ state.visited[l.id]=true;
+ state.lessonActivity[l.id]=Date.now();
+ state.lastByPart={...state.lastByPart,[p.number]:l.id};
+ state.recentLessons=[l.id,...recentLessonIds().filter(id=>id!==l.id)].slice(0,8);
+ save();
  $("#main").innerHTML=`
+ ${lessonCompany?`<nav class="career-breadcrumb" aria-label="Preparation path"><a href="${companyHref(lessonCompany.id)}">Back to ${esc(lessonCompany.name)} preparation</a></nav>`:""}
  <div class="crumb"><span>${partName(p)}</span><i>/</i><span>${esc(unit.title)}</span><i>/</i><strong>Lesson ${idx+1} of ${p.ids.length}</strong></div>
- <div class="lesson-head"><div><div class="meta"><span class="pill green">${esc(p.short)}</span><span class="pill">Lesson ${String(idx+1).padStart(2,"0")}</span></div><h1>${esc(l.title)}</h1><div class="question">${esc(l.question)}</div></div><div class="lesson-check" aria-label="Lesson mastery"><strong id="lessonScore">${doneCount(l.id)}/8</strong><span>checkpoints</span><div class="track"><div id="lessonBar" style="width:${doneCount(l.id)*12.5}%"></div></div></div></div>
- 
- <nav class="jump" aria-label="Lesson sections"><a href="#lab">Visual lab</a><a href="#concepts">Learning levels</a><a href="#deep-notes">Memory &amp; pitfalls</a><a href="#practice">Test yourself</a>${p.number===12?'<a href="#dsa-drills">Coding drills</a>':""}<a href="#mastery">Mastery checklist</a>${interviewQuestions.some(q=>q.lesson===l.id)?'<button id="lessonInterview" class="jump-interview">Interview questions · '+interviewQuestions.filter(q=>q.lesson===l.id).length+'</button>':""}</nav>
+ <div class="lesson-head"><div><div class="meta"><span class="pill green">${esc(p.short)}</span><span class="pill">Lesson ${String(idx+1).padStart(2,"0")}</span></div><h1>${esc(l.title)}</h1><div class="question">${esc(l.question)}</div></div><div class="lesson-check" aria-label="Lesson self-checks"><strong id="lessonScore">${doneCount(l.id)}/8</strong><span>self-checks</span><div class="track"><div id="lessonBar" style="width:${doneCount(l.id)*12.5}%"></div></div></div></div>
+ <div class="lesson-tools"><button type="button" class="outline-btn" id="saveLesson" aria-pressed="${Boolean(state.savedLessons?.[l.id])}">${state.savedLessons?.[l.id]?"★ Saved lesson":"☆ Save lesson"}</button>
+ <button type="button" class="outline-btn" id="completeLesson" aria-pressed="${lessonCompleted(state,l.id)}">${lessonCompleted(state,l.id)?"✓ Completed":"Mark complete"}</button></div>
+ <nav class="jump" aria-label="Lesson sections"><a href="#concepts">Learn</a><a href="#lab">Visual lab</a><a href="#deep-notes">Memory &amp; pitfalls</a><a href="#practice">Test yourself</a>${p.number===12?'<a href="#dsa-drills">Coding drills</a>':""}<a href="#learning-evidence">Record evidence</a><a href="#mastery">Self-checks</a>${interviewQuestions.some(q=>q.lesson===l.id)?'<button id="lessonInterview" class="jump-interview">Interview questions · '+interviewQuestions.filter(q=>q.lesson===l.id).length+'</button>':""}</nav>
  ${depthMarkup(l)}
  ${l.teach&&idx===0?backendSetup(p):""}
  ${visualParts.has(p.number)?visualLabMarkup(l,p):` <section id="lab" class="lab" aria-label="Animated code trace">
@@ -136,7 +268,8 @@ function renderLesson(){
  <article class="panel exercise"><div><span class="micro">Hands-on challenge</span><h3>Implement it yourself</h3><p>${esc(l.exercise)}</p></div><span class="icon-block">&lt;/&gt;</span></article></div>
  </section>
  ${p.number===12?dsaPracticeMarkup(l):""}
- <section id="mastery"><div class="section-header"><div><h2>Mastery checklist</h2><p class="section-title-desc">Earn all eight checkpoints, including a recall test after seven days. This is self-assessed; verify your code locally.</p></div></div><div class="mastery-grid"><article class="panel"><div id="checklist"></div></article><article class="panel notes"><span class="micro">Your notes</span><h3>What clicked?</h3><p>Write your own explanation or note a doubt. Notes are saved on this browser.</p><textarea id="notes" placeholder="Explain it in your own words…">${esc(state.notes[l.id]||"")}</textarea><p id="notesStatus" aria-live="polite">Saved locally as you type.</p></article></div></section>
+ ${learningEvidenceMarkup(l.id)}
+ <section id="mastery"><div class="section-header"><div><h2>Lesson self-checks</h2><p class="section-title-desc">Use these prompts while you study. Record implementation, debugging and recall evidence when you can reproduce the results.</p></div></div><div class="mastery-grid"><article class="panel"><div id="checklist"></div></article><article class="panel notes"><h3><label for="notes">Lesson notes</label></h3><p>Write your own explanation or note a doubt.</p><textarea id="notes" placeholder="Explain it in your own words…">${esc(state.notes[l.id]||"")}</textarea><p id="notesStatus" aria-live="polite">Saved locally as you type.</p></article></div></section>
  <div class="reference">Reference and further reading: <a href="${esc(l.ref)}" target="_blank" rel="noopener noreferrer">${esc(p.refLabel)}</a></div>
  <div class="lesson-nav">${prev?'<button data-nav="'+prev.id+'"><small>Previous lesson</small><strong>'+esc(prev.title)+'</strong></button>':"<div></div>"}${next?'<button class="next" data-nav="'+next.id+'"><small>'+(partOf(next.id).number!==p.number?partName(partOf(next.id))+" · Next part":"Next lesson")+'</small><strong>'+esc(next.title)+'</strong></button>':'<button id="finishCourse" class="next end"><small>Course review</small><strong>Review your mastery</strong></button>'}</div>`;
  $("#copyCode").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(l.code);toast("Code copied");}catch{const ta=document.createElement("textarea");ta.value=l.code;ta.style.position="fixed";ta.style.opacity="0";document.body.append(ta);ta.select();try{if(document.execCommand("copy"))toast("Code copied");else toast("Select and copy the code manually.");}catch{toast("Select and copy the code manually.");}ta.remove();}});
@@ -144,12 +277,45 @@ function renderLesson(){
  $("#nextStep").addEventListener("click",()=>{stopPlay();step=Math.min(l.frames.length-1,step+1);renderFrame();});
  $("#resetStep").addEventListener("click",()=>{stopPlay();step=0;renderFrame();});
  $("#autoStep").addEventListener("click",()=>{if(playTimer){stopPlay();renderFrame();return;}if(step===l.frames.length-1)step=0;playTimer=setInterval(()=>{if(step<l.frames.length-1)step++;if(step===l.frames.length-1)stopPlay();renderFrame();},2400);renderFrame();});
- $("#revealRecall").addEventListener("click",()=>{revealed=!revealed;$("#recallAnswer").hidden=!revealed;$("#revealRecall").textContent=revealed?"Hide answer":"Reveal model answer";});
+ $("#revealRecall").addEventListener("click",()=>{revealed=!revealed;if(revealed)recordAnswerExposure(l.id);$("#recallAnswer").hidden=!revealed;$("#revealRecall").textContent=revealed?"Hide answer":"Reveal model answer";});
  if($("#lessonInterview"))$("#lessonInterview").addEventListener("click",()=>openInterviewForLesson(l.id));
  $("#notes").addEventListener("input",e=>{state.notes[l.id]=e.target.value;save();});
+ $("#saveLesson").addEventListener("click",()=>{
+  const saved=!state.savedLessons?.[l.id];
+  state.savedLessons={...state.savedLessons,[l.id]:saved};
+  save();
+  updateSavedLesson(l.id);
+ });
+ $("#completeLesson").addEventListener("click",()=>{
+  const completed=!lessonCompleted(state,l.id);
+  state.lessonCompletion[l.id]=completed?Date.now():false;
+  if(save()){
+   updateLessonCompletion(l.id);
+   toast(completed?"Lesson marked complete":"Lesson completion cleared");
+  }
+ });
  document.querySelectorAll("[data-nav]").forEach(b=>b.addEventListener("click",()=>openLesson(b.dataset.nav)));
  if($("#finishCourse"))$("#finishCourse").addEventListener("click",()=>setView("progress"));
- bindDeepNotes(l);bindDsaPractice(l);bindDepth(l);bindVisualLab();renderFrame();renderQuiz();renderChecklist();
+ bindDeepNotes(l);bindDsaPractice(l);bindDepth(l);bindVisualLab();renderFrame();renderQuiz();renderChecklist();bindLearningEvidence(l.id);
+ linkLessonSections($("#main"),l.id);
+ const evidence=atlEvidenceMarkup(l);
+ if(evidence){
+  $("#mastery").insertAdjacentHTML("beforeend",`<details class="atl-evidence-details"${p.number===16?" open":""}><summary>Project 2029 evidence</summary>${evidence}</details>`);
+  atlBindEvidence(l.id);
+ }
+}
+function updateLessonCompletion(id){
+ const button=$("#completeLesson");
+ if(!button)return;
+ const completed=lessonCompleted(state,id);
+ button.setAttribute("aria-pressed",String(completed));
+ button.textContent=completed?"✓ Completed":"Mark complete";
+}
+function updateSavedLesson(id){
+ const button=$("#saveLesson"),saved=Boolean(state.savedLessons?.[id]);
+ if(!button)return;
+ button.setAttribute("aria-pressed",String(saved));
+ button.textContent=saved?"★ Saved lesson":"☆ Save lesson";
 }
 function formatVisualValue(value,label){
  const text=String(value);
@@ -199,7 +365,20 @@ function renderQuiz(){
  const l=byId[active],qs=[l.predict,secondQuiz[l.id]],passed=state.quizAnswers[l.id]||[false,false];
  $("#quizProgress").textContent=passed.filter(Boolean).length+" / 2 questions passed";
  $("#quizQuestions").innerHTML=qs.map(([q,options,correct,explanation],j)=>'<div class="quiz-question '+(j?"second":"")+'"><h3>'+esc(q)+'</h3><div class="quiz-options">'+options.map((t,i)=>'<button type="button" class="option '+(choices[j]!==null&&i===correct?"correct":choices[j]===i?"wrong":"")+'" data-question="'+j+'" data-option="'+i+'" '+(choices[j]!==null?"disabled":"")+'><span class="letter">'+String.fromCharCode(65+i)+'</span><span>'+esc(t)+'</span></button>').join("")+'</div><div aria-live="polite">'+(choices[j]===null?"":'<div class="feedback '+(choices[j]===correct?"":"bad")+'"><strong>'+(choices[j]===correct?"Correct.":"Not quite.")+'</strong> '+esc(explanation)+'</div><button class="outline-btn" data-retry="'+j+'" style="margin-top:10px">Try again</button>')+'</div></div>').join("");
- $("#quizQuestions").querySelectorAll("[data-option]").forEach(b=>b.addEventListener("click",()=>{const j=Number(b.dataset.question),i=Number(b.dataset.option);choices[j]=i;if(i===qs[j][2]){const arr=[...(state.quizAnswers[l.id]||[false,false])];arr[j]=true;state.quizAnswers[l.id]=arr;state.quiz[l.id]=arr.every(Boolean);save();}renderQuiz();renderChecklist();updateSidebar();}));
+ $("#quizQuestions").querySelectorAll("[data-option]").forEach(b=>b.addEventListener("click",()=>{
+  const question=Number(b.dataset.question),option=Number(b.dataset.option);
+  choices[question]=option;
+  if(option===qs[question][2]){
+   const completed=lessonCompleted(state,l.id);
+   const answers=[...(state.quizAnswers[l.id]||[false,false])];
+   answers[question]=true;
+   state.quizAnswers[l.id]=answers;
+   state.quiz[l.id]=answers.every(Boolean);
+   if(!completed&&state.quiz[l.id]&&state.lessonCompletion[l.id]!==false)state.lessonCompletion[l.id]=Date.now();
+   save();
+  }
+  renderQuiz();renderChecklist();updateLearningEvidenceStatus(l.id);updateLessonCompletion(l.id);updateSidebar();
+ }));
  $("#quizQuestions").querySelectorAll("[data-retry]").forEach(b=>b.addEventListener("click",()=>{choices[Number(b.dataset.retry)]=null;renderQuiz();}));
 }
 function partCards(){
@@ -210,52 +389,213 @@ function bindPartButtons(){
 }
 function renderRoadmap(){
  const m=masterTotal();
- $("#main").innerHTML='<section class="hero roadmap-hero"><div><div class="micro">Your curriculum</div><h1>Think like an engineer.</h1><p>'+parts.length+' connected parts. Learn each concept, trace how it works, build or test it yourself, then recall it without notes.</p><div class="iq-hero-actions"><button id="continueRoadmap" class="solid-btn lime">Continue current lesson</button><button id="roadmapProjects" class="outline-btn">Build projects</button><button id="roadmapInterview" class="outline-btn iq-hero-btn">Interview bank · '+interviewQuestions.length+'</button></div></div><div class="hero-number">'+parts.length+'<small>COURSE PARTS</small></div></section><div class="stat-trio"><div class="stat"><b>'+lessons.length+'</b><span>Lessons</span></div><div class="stat"><b>'+lessons.length*2+'</b><span>Concept questions</span></div><div class="stat"><b>'+m+'</b><span>Mastered</span></div></div><div class="section-header"><div><h2>Study roadmap</h2><p class="section-title-desc">Choose any part. Your notes and checkpoints remain saved.</p></div></div><div class="course-grid">'+partCards()+'</div>';
+ $("#main").innerHTML='<section class="hero roadmap-hero"><div><h1>Engineering roadmap</h1><p>Work through Java, computer science, backend development and production systems at your own pace.</p><div class="iq-hero-actions"><button id="continueRoadmap" class="solid-btn lime">Continue current lesson</button><button id="roadmapProjects" class="outline-btn">Build projects</button><button id="roadmapInterview" class="outline-btn iq-hero-btn">Interview bank · '+interviewQuestions.length.toLocaleString()+'</button></div></div><div class="hero-number">'+parts.length+'<small>COURSE PARTS</small></div></section><div class="stat-trio"><div class="stat"><b>'+lessons.length+'</b><span>Lessons</span></div><div class="stat"><b>'+lessons.length*2+'</b><span>Concept questions</span></div><div class="stat"><b>'+m+'</b><span>Mastered</span></div></div><div class="section-header"><h2>Course parts</h2><label class="roadmap-filter"><span class="search-icon" aria-hidden="true"></span><input id="roadmapFilter" type="search" placeholder="Find a course part" aria-label="Filter course parts"></label></div><p class="small roadmap-count" id="roadmapCount" aria-live="polite">'+parts.length+' parts</p><div class="course-grid">'+partCards()+'</div>';
  $("#continueRoadmap").addEventListener("click",()=>openLesson(active));$("#roadmapProjects").addEventListener("click",()=>setView("projects"));$("#roadmapInterview").addEventListener("click",()=>{iqFilters={part:0,category:"all",status:"all",search:"",lesson:""};iqReset();setView("interview");});bindPartButtons();
+ const cards=[...document.querySelectorAll(".course-card")];
+ $("#roadmapFilter").addEventListener("input",event=>{
+  const words=searchWords(event.target.value);
+  let matches=0;
+  cards.forEach((card,index)=>{
+   const part=parts[index];
+   const content=normalizeSearch([part.title,part.short,part.tag,part.desc,...part.ids.map(id=>byId[id].title)].join(" "));
+   card.hidden=!words.every(word=>content.includes(word));
+   if(!card.hidden)matches++;
+  });
+  $("#roadmapCount").textContent=matches?matches+(matches===1?" part":" parts"):"No parts match. Try a broader topic.";
+ });
 }
 let progressPart=0;
 function renderProgress(){
- const m=masterTotal(),visited=lessons.filter(l=>state.visited[l.id]).length,passed=lessons.filter(l=>state.quiz[l.id]).length,allChecks=lessons.reduce((n,l)=>n+doneCount(l.id),0);
  const p=parts.find(p=>p.number===progressPart)||currentPart();
- $("#main").innerHTML='<section class="hero"><div><div class="micro">Engineering mastery</div><h1>Your engineering foundation.</h1><p>Mastery requires all eight skills, including independent practice, three follow-ups and delayed recall. Reading alone does not count.</p></div><div class="hero-number">'+Math.round(m/lessons.length*100)+'%<small>COURSE MASTERED</small></div></section><div class="stat-trio"><div class="stat"><b>'+m+' / '+lessons.length+'</b><span>Lessons mastered</span></div><div class="stat"><b>'+allChecks+' / '+lessons.length*8+'</b><span>Checkpoints</span></div><div class="stat"><b>'+passed+'</b><span>Lesson quizzes passed</span></div></div><div class="section-header"><div><h2>Progress by part</h2><p class="section-title-desc">'+visited+' lessons opened · '+(lessons.length-visited)+' yet to open</p></div><button id="resume" class="solid-btn lime">Resume study</button></div><div class="part-progress-list">'+parts.map(x=>{const c=x.ids.filter(mastered).length;return '<button class="part-progress-row '+(x.number===p.number?"active":"")+'" data-progress-part="'+x.number+'"><span class="part-progress-number">'+String(x.number).padStart(2,"0")+'</span><span class="part-progress-title"><b>'+esc(x.title)+'</b><span class="track"><span style="display:block;background:#7ca04e;width:'+(100*c/x.ids.length)+'%;height:100%"></span></span></span><span class="small">'+c+'/'+x.ids.length+'</span></button>';}).join("")+'</div><div class="section-header"><div><h2>'+esc(p.title)+'</h2><p class="section-title-desc">Lesson checkpoints</p></div></div><div class="progress-panels">'+p.groups.map(u=>{const c=u.ids.filter(mastered).length;return '<article class="panel"><div class="unit-summary"><h3>'+esc(u.title)+'</h3><span class="small">'+c+'/'+u.ids.length+'</span></div><div class="track"><div style="width:'+100*c/u.ids.length+'%"></div></div><div class="unit-progress">'+u.ids.map(id=>'<div class="progress-row"><span class="lesson-status '+(mastered(id)?"mastered":doneCount(id)?"partial":"")+'">'+(mastered(id)?"✓":doneCount(id)||"·")+'</span><span class="text">'+esc(byId[id].title)+'</span><span class="subtle">'+doneCount(id)+'/8</span><button data-open="'+id+'">Study</button></div>').join("")+'</div></article>';}).join("")+'</div>'+retentionPanelMarkup()+'<div class="section-header"><h2>Keep it fresh.</h2><button id="toReview" class="solid-btn">Practice recall</button></div><p class="small">Your progress, notes and recall scheduling are stored in this browser, not synced between devices.</p>';
+ const evidence=Object.fromEntries(lessons.map(lesson=>[lesson.id,learningStatus(state,lesson.id)]));
+ const dimensions=[["opened","Opened"],["completed","Completed"],["understood","Understanding"],["implemented","Implementation"],["debugged","Debugging"],["retained","Seven-day retention"],["mastered","Mastered"]];
+ const counts=Object.values(evidence);
+ $("#main").innerHTML=`<section class="hero"><div><h1>Engineering progress</h1><p>Track what you’ve studied and what you can explain, build, debug and recall.</p></div></section>
+ <div class="stat-trio">${dimensions.map(([key,label])=>`<div class="stat"><b>${counts.filter(item=>item[key]).length}</b><span>${label}</span></div>`).join("")}</div>
+ <div class="section-header"><div><h2>Progress by part</h2><p class="section-title-desc">Counts show mastered lessons.</p></div><button id="resume" class="solid-btn lime">Resume study</button></div>
+ <div class="part-progress-list">${parts.map(part=>{
+  const count=part.ids.filter(id=>evidence[id].mastered).length;
+  return `<button class="part-progress-row ${part===p?"active":""}" aria-pressed="${part===p}" data-progress-part="${part.number}"><span class="part-progress-number">${String(part.number).padStart(2,"0")}</span><span class="part-progress-title"><b>${esc(part.title)}</b><span class="track"><span style="display:block;background:#7ca04e;height:100%;width:${100*count/part.ids.length}%"></span></span></span><span class="small">${count}/${part.ids.length}</span></button>`;
+ }).join("")}</div>
+ <div class="section-header"><h2>${esc(p.title)}</h2></div>
+ <div class="progress-panels">${p.groups.map(unit=>`<article class="panel"><div class="unit-summary"><h3>${esc(unit.title)}</h3></div><div class="unit-progress">${unit.ids.map(id=>{
+  return `<div class="progress-row"><span class="text">${esc(byId[id].title)}</span><span class="subtle">${evidence[id].score}/8</span><button data-open="${id}">Study</button></div>`;
+ }).join("")}</div></article>`).join("")}</div>
+ ${retentionPanelMarkup()}
+ <div class="section-header"><h2>Recall practice</h2><button id="toReview" class="solid-btn">Practice recall</button></div>
+ <p class="small">Progress stays on this device when you study offline. Use Sync to carry it to your phone.</p>`;
  const labs=labsFeature();
+ $("#main .stat-trio").insertAdjacentHTML("afterend",progressBackupMarkup());
+ bindProgressBackup();
  if(labs)$("#main").insertAdjacentHTML("beforeend",labs.dashboard());
  $("#resume").addEventListener("click",()=>openLesson(active));bindRetentionPanel();$("#toReview").addEventListener("click",()=>setView("review"));
- document.querySelectorAll("[data-progress-part]").forEach(b=>b.addEventListener("click",()=>{progressPart=Number(b.dataset.progressPart);renderProgress();}));
+ document.querySelectorAll("[data-progress-part]").forEach(b=>b.addEventListener("click",()=>{progressPart=Number(b.dataset.progressPart);renderProgress();$(`[data-progress-part="${progressPart}"]`).focus({preventScroll:true});}));
  document.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openLesson(b.dataset.open)));
 }
+function recallScope(){
+ const companyIds=reviewCompany?new Set(companyLessonIds(reviewCompany)):null;
+ return lessons.filter(l=>(!companyIds||companyIds.has(l.id))&&(!reviewPart||partOf(l.id).number===reviewPart));
+}
+function companyReviewHash(company,mode="scheduled",id=""){
+ return "#review/company/"+company.id+(mode==="scheduled"?"":"/"+mode)+(id?"/"+encodeURIComponent(id):"");
+}
 function buildReviewList(){
- reviewIds=lessons.filter(l=>(!reviewPart||partOf(l.id).number===reviewPart)&&(reviewMode==="all"||due(l.id))).map(l=>l.id).filter(id=>!reviewedSession.has(id));
+ reviewIds=recallScope().filter(l=>
+  reviewMode==="all"||due(l.id)&&(reviewMode!=="scheduled"||learningReviewDate(state,l.id)!=null))
+  .map(l=>l.id).filter(id=>!reviewedSession.has(id));
+ if(reviewMode==="scheduled")reviewIds.sort((a,b)=>learningReviewDate(state,a)-learningReviewDate(state,b));
  reviewIndex=Math.min(reviewIndex,Math.max(0,reviewIds.length-1));
 }
+function renderReviewSession(){
+ reviewedSession=new Set();
+ reviewIndex=0;
+ reviewRevealed=false;
+ reviewAttempt="";
+ const segments=location.hash.split("/");
+ const [mode,target]=reviewCompany?segments.slice(3):segments.slice(1);
+ reviewPart=reviewMode==="scheduled"||mode==="card"||mode==="study"?0:currentPart().number;
+ buildReviewList();
+ reviewIndex=Math.max(0,reviewIds.findIndex(id=>encodeURIComponent(id)===target));
+ if(mode==="study"&&reviewIds[reviewIndex]&&encodeURIComponent(reviewIds[reviewIndex])===target){
+  recordAnswerExposure(reviewIds[reviewIndex]);
+  reviewEligible=false;
+  reviewRevealed=true;
+ }
+ renderReview();
+}
+function focusReviewCard(){
+ const prompt=$("#reviewPrompt");
+ prompt.focus({preventScroll:true});
+ prompt.closest("article, .empty").scrollIntoView({block:"start",behavior:"instant"});
+}
 function renderReview(){
- const scope=lessons.filter(l=>!reviewPart||partOf(l.id).number===reviewPart);
- const dueCount=scope.filter(l=>due(l.id)).length;
- const learned=scope.filter(l=>state.reviews[l.id]).length;
+ const scope=recallScope();
+ const dueCount=scope.filter(l=>learningReviewDate(state,l.id)!=null&&due(l.id)).length;
+ const learned=scope.filter(l=>state.reviews[l.id]?.last!=null).length;
  const id=reviewIds[reviewIndex],l=byId[id];
- $("#main").innerHTML='<section class="hero"><div><div class="micro">Active recall</div><h1>Could you explain it in your sleep?</h1><p>Say the answer out loud first, then reveal the model answer. Rate your confidence honestly to schedule your next review.</p></div><div class="hero-number">'+dueCount+'<small>CARDS DUE</small></div></section><div class="stat-trio"><div class="stat"><b>'+scope.length+'</b><span>Total flashcards</span></div><div class="stat"><b>'+learned+'</b><span>Previously reviewed</span></div><div class="stat"><b>'+reviewedSession.size+'</b><span>Reviewed this session</span></div></div><div class="review-controls"><label class="review-scope">Subject <select id="reviewPart" aria-label="Recall subject"><option value="0">All parts</option>'+parts.map(p=>'<option value="'+p.number+'" '+(reviewPart===p.number?"selected":"")+'>'+partName(p)+' · '+esc(p.short)+'</option>').join("")+'</select></label><div class="segment" aria-label="Recall filter"><button data-mode="due" class="'+(reviewMode==="due"?"active":"")+'">Due now</button><button data-mode="all" class="'+(reviewMode==="all"?"active":"")+'">All cards</button></div><button id="shuffle" class="outline-btn" '+(!l?"disabled":"")+'>Shuffle</button></div>'+
- (l?'<article class="review-card"><div class="review-card-top"><span class="micro">'+esc(l.title)+'</span><span class="small">'+(reviewIndex+1)+' / '+reviewIds.length+'</span></div><div class="review-content"><span class="micro">Explain aloud</span><h2>'+esc(l.recall[0])+'</h2>'+(reviewRevealed?'<div class="answer">'+esc(l.recall[1])+'</div>':'<button id="revealCard" class="solid-btn lime">Reveal answer</button>')+'</div>'+(reviewRevealed?'<div class="review-ratings"><button data-rating="0">Again<span>In 10 minutes</span></button><button data-rating="1">Hard<span>Tomorrow</span></button><button data-rating="3">Good<span>In 3 days</span></button><button data-rating="7">Easy<span>In 7 days</span></button></div>':'')+'</article><div class="review-nav"><button class="outline-btn" id="cardPrev" '+(reviewIndex===0?"disabled":"")+'>Previous</button><button class="outline-btn" id="cardLesson">Study lesson</button><button class="outline-btn" id="cardNext" '+(reviewIndex===reviewIds.length-1?"disabled":"")+'>Next card</button></div>':'<div class="empty"><h3>Nothing left in this session.</h3><p>Return later for due cards or restart to continue reviewing.</p><button id="restartReview" class="solid-btn lime" style="margin-top:15px">Start another session</button></div>');
- $("#reviewPart").value=String(reviewPart);$("#reviewPart").addEventListener("change",e=>{reviewPart=Number(e.target.value);reviewIndex=0;reviewRevealed=false;reviewedSession=new Set();buildReviewList();renderReview();});
- document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{reviewMode=b.dataset.mode;reviewIndex=0;reviewRevealed=false;reviewedSession=new Set();buildReviewList();renderReview();}));
- $("#shuffle").addEventListener("click",()=>{for(let i=reviewIds.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[reviewIds[i],reviewIds[j]]=[reviewIds[j],reviewIds[i]];}reviewIndex=0;reviewRevealed=false;renderReview();});
- if(!l){$("#restartReview").addEventListener("click",()=>{reviewedSession=new Set();reviewMode="all";reviewIndex=0;reviewRevealed=false;buildReviewList();renderReview();});return;}
- if($("#revealCard"))$("#revealCard").addEventListener("click",()=>{reviewRevealed=true;renderReview();});
- document.querySelectorAll("[data-rating]").forEach(b=>b.addEventListener("click",()=>{const n=+b.dataset.rating,ms=n===0?600000:n*86400000;state.reviews[id]={due:Date.now()+ms,last:Date.now(),rating:n};save();reviewedSession.add(id);reviewRevealed=false;buildReviewList();renderReview();toast(n===0?"Review again in 10 minutes":"Next review: "+formatDate(state.reviews[id].due));}));
- $("#cardPrev").addEventListener("click",()=>{reviewIndex=Math.max(0,reviewIndex-1);reviewRevealed=false;renderReview();});
- $("#cardNext").addEventListener("click",()=>{reviewIndex=Math.min(reviewIds.length-1,reviewIndex+1);reviewRevealed=false;renderReview();});
- $("#cardLesson").addEventListener("click",()=>openLesson(id));
+ const companies=l?careerCompaniesFor(id):[];
+ $("#main").innerHTML='<section class="hero"><div><h1>Recall practice</h1><p>Answer aloud, reveal the model answer, then rate your confidence to schedule your next review.</p></div><div class="hero-number">'+dueCount+'<small>SCHEDULED &amp; DUE</small></div></section><div class="stat-trio"><div class="stat"><b>'+scope.length+'</b><span>Total flashcards</span></div><div class="stat"><b>'+learned+'</b><span>Previously reviewed</span></div><div class="stat"><b>'+reviewedSession.size+'</b><span>Reviewed this session</span></div></div><div class="review-controls"><label class="review-scope">Subject <select id="reviewPart" aria-label="Recall subject"><option value="0">All parts</option>'+parts.map(p=>'<option value="'+p.number+'" '+(reviewPart===p.number?"selected":"")+'>'+partName(p)+' · '+esc(p.short)+'</option>').join("")+'</select></label><div class="segment" aria-label="Recall filter">'+[["due","New & due"],["scheduled","Scheduled only"],["all","All cards"]].map(([mode,label])=>'<button data-mode="'+mode+'" aria-pressed="'+(reviewMode===mode)+'" class="'+(reviewMode===mode?"active":"")+'">'+label+'</button>').join("")+'</div><button id="shuffle" class="outline-btn" '+(!l?"disabled":"")+'>Shuffle</button></div>'+
+ (reviewCompany?`<p class="small career-recall-scope"><a href="${companyHref(reviewCompany.id)}">Back to ${esc(reviewCompany.name)} preparation</a> · Company recall queue</p>`:"")+
+ (l?`<article class="review-card"><div class="review-card-top"><span class="micro">${esc(l.title)}</span><span class="small">${reviewIndex+1} / ${reviewIds.length}</span></div>
+ <div class="review-content"><h2 id="reviewPrompt" tabindex="-1">${esc(l.recall[0])}</h2>
+ ${companies.length?`<details class="review-company-paths"><summary>Used in ${companies.length} company ${companies.length===1?"path":"paths"}</summary><p>${companies.map(company=>`<a href="${companyHref(company.id)}">${esc(company.name)}</a>`).join(" · ")}</p></details>`:""}
+ ${reviewRevealed?`<div class="answer" id="reviewAnswer" tabindex="-1">${esc(l.recall[1])}</div>
+ ${reviewAttempt?`<details><summary>Your attempt</summary><p>${esc(reviewAttempt)}</p></details>`:'<p class="small">Answer viewed. Try this card from memory on your next pass.</p>'}`:
+ `<form id="reviewAttemptForm" class="atl-form"><label>Answer from memory <textarea id="reviewAttempt" rows="3" minlength="12" maxlength="1600" required></textarea></label>
+ <div class="progress-backup-actions"><button id="revealCard" class="solid-btn lime" type="submit">Check my recall</button><button id="reviewStudyAnswer" class="outline-btn" type="button">Study the answer</button></div></form>`}
+ ${reviewRevealed&&reviewAttempt&&!reviewEligible?'<p class="small">This warm-up did not reschedule the card. Rate an independent attempt once the card is due and enough time has passed since viewing the answer.</p>':""}
+ </div>${reviewRevealed&&reviewAttempt&&reviewEligible?`<div class="review-ratings">${[[0,"Again"],[1,"Hard"],[3,"Good"],[7,"Easy"]].map(([rating,label])=>`<button data-rating="${rating}">${label}<span>${rating===0?"In 10 minutes":formatDate(learningReviewRecord(state.reviews[id],rating,Date.now()).due)}</span></button>`).join("")}</div>`:""}</article>
+ <div class="review-nav"><button class="outline-btn" id="cardPrev" ${reviewIndex===0?"disabled":""}>Previous</button><button class="outline-btn" id="cardLesson">Study lesson</button><button class="outline-btn" id="cardNext" ${reviewIndex===reviewIds.length-1?"disabled":""}>Next card</button></div>`:'<div class="empty"><h2 id="reviewPrompt" tabindex="-1">Nothing left in this session</h2><p>Return when a scheduled card is due or practice from the full deck.</p><button id="restartReview" class="solid-btn lime" style="margin-top:15px">Practice all cards</button></div>')+
+ reviewQueueMarkup(scope);
+ $("#reviewPart").value=String(reviewPart);$("#reviewPart").addEventListener("change",e=>{
+  reviewPart=Number(e.target.value);reviewIndex=0;reviewRevealed=false;reviewedSession=new Set();
+  buildReviewList();renderReview();$("#reviewPart").focus({preventScroll:true});
+ });
+ document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
+  reviewMode=b.dataset.mode;
+  history.replaceState(null,"",viewHash("review"));
+  reviewIndex=0;reviewRevealed=false;reviewedSession=new Set();buildReviewList();renderReview();
+  $(`[data-mode="${reviewMode}"]`).focus({preventScroll:true});
+ }));
+ $("#shuffle").addEventListener("click",()=>{for(let i=reviewIds.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[reviewIds[i],reviewIds[j]]=[reviewIds[j],reviewIds[i]];}reviewIndex=0;reviewRevealed=false;renderReview();focusReviewCard();});
+ if(!l){$("#restartReview").addEventListener("click",()=>{reviewedSession=new Set();reviewMode="all";history.replaceState(null,"",viewHash("review"));reviewIndex=0;reviewRevealed=false;buildReviewList();renderReview();$("#revealCard")?.focus();});return;}
+ $("#reviewAttemptForm")?.addEventListener("submit",event=>{
+  event.preventDefault();
+  const input=$("#reviewAttempt");
+  const text=input.value.trim();
+  if(text.length<12){input.setCustomValidity("Enter your attempt before checking the answer.");input.reportValidity();return;}
+  const now=Date.now();
+  reviewEligible=learningReviewEligible(state,id,now);
+  reviewPriorExposure=state.reviews[id]?.viewedAt??null;
+  reviewOpenedAt=now;
+  recordAnswerExposure(id,now,false);
+  reviewAttempt=text;reviewRevealed=true;renderReview();$("#reviewAnswer").focus();
+ });
+ $("#reviewAttempt")?.addEventListener("input",event=>event.target.setCustomValidity(""));
+ $("#reviewStudyAnswer")?.addEventListener("click",()=>{recordAnswerExposure(id);reviewEligible=false;reviewAttempt="";reviewRevealed=true;renderReview();$("#reviewAnswer").focus();});
+ document.querySelectorAll("[data-rating]").forEach(b=>b.addEventListener("click",()=>{
+  const rating=Number(b.dataset.rating),now=Date.now();
+  reloadCourseProgress();
+  if(state.reviews[id]?.viewedAt!==reviewOpenedAt||(state.reviews[id]?.last??0)>=reviewOpenedAt){
+   reviewEligible=false;renderReview();
+   toast("This review changed in another window.");
+   return;
+  }
+  state.reviews[id]=learningReviewRecord({...state.reviews[id],viewedAt:reviewPriorExposure},rating,now,state.lessonEvidence[id]?.explain?.at);
+  save();
+  reviewedSession.add(id);reviewRevealed=false;buildReviewList();renderReview();focusReviewCard();
+  toast(rating===0?"Review again in 10 minutes":"Next review: "+formatDate(state.reviews[id].due));
+ }));
+ $("#cardPrev").addEventListener("click",()=>{reviewIndex--;reviewRevealed=false;renderReview();focusReviewCard();});
+ $("#cardNext").addEventListener("click",()=>{reviewIndex++;reviewRevealed=false;renderReview();focusReviewCard();});
+ $("#cardLesson").addEventListener("click",()=>{lessonCompany=reviewCompany;openLesson(id);});
+}
+function reviewQueueMarkup(scope){
+ const ids=new Set(scope.map(lesson=>lesson.id));
+ const queue=learningReviewQueue(state).filter(item=>ids.has(item.id)&&!reviewedSession.has(item.id));
+ if(!queue.length)return "";
+ return `<details class="panel career-recall-list"><summary>Due queue · ${queue.length} ${queue.length===1?"lesson":"lessons"}</summary>
+ <ul>${queue.map(({id})=>{
+  const companies=careerCompaniesFor(id);
+  return `<li data-recall-queue="${id}"><a href="${reviewCompany?companyReviewHash(reviewCompany,"card",id):"#review/card/"+id}">${esc(byId[id].title)}</a>${companies.length?`<span class="small"> · ${esc(companies.map(company=>company.name).join(", "))}</span>`:""}</li>`;
+ }).join("")}</ul></details>`;
+}
+const workspaceViews=new Set(["home","roadmap","study","review","interview","projects","labs","progress","project-2029"]);
+const lessonSections=new Set(["lab","concepts","deep-notes","practice","mastery","learning-evidence","debug-challenge","dsa-drills"]);
+function linkLessonSections(container,id){
+ container.querySelectorAll('a[href^="#"]').forEach(link=>{
+  const section=link.getAttribute("href").slice(1);
+  if(lessonSections.has(section))link.setAttribute("href",lessonHash(id,section,lessonCompany));
+ });
 }
 function routeStudyHash(initial=false){
- const hash=location.hash;
- if(/^#labs(?:\/|$)/.test(hash)){
-  const isSamePage=view==="labs"&&(/^#labs\/[^/]+\/source\//.test(hash)&&$(".labs-code-lines"));
-  setView("labs",!isSamePage);
-  return;
+ const careerPath=project2029Path(location.hash);
+ if(careerPath&&careerPath!==location.hash)history.replaceState(null,"",careerPath);
+ let segments;
+ try{segments=location.hash.slice(1).split("/").map(decodeURIComponent);}
+ catch{segments=[];}
+ const [destination,item,section,scope,companyId]=segments;
+ lessonCompany=destination==="lesson"?projectCompany(section==="from"?scope:scope==="from"?companyId:null):null;
+ if(destination==="lesson"&&Object.hasOwn(byId,item))
+  return openLesson(item,lessonSections.has(section)?section:"",true,!initial);
+ if(destination==="study"){
+  history.replaceState(null,"",lessonHash(active));
+  return openLesson(active,"",true,!initial);
  }
- if(hash.startsWith("#lesson/")){
-  try{const id=decodeURIComponent(hash.slice(8));if(byId[id]){openLesson(id);return;}}catch{}
+ // Retain existing bookmarks to lesson sections.
+ if(lessonSections.has(destination))return openLesson(active,destination,true,!initial);
+ let focusPractice;
+ reviewCompany=null;
+ if(destination==="review"){
+  reviewCompany=item==="company"?projectCompany(section):null;
+  const mode=reviewCompany?scope??"scheduled":item;
+  reviewMode=["card","study","all"].includes(mode)?"all":mode==="scheduled"?"scheduled":"due";
+  if(reviewMode==="scheduled"||mode==="card"||mode==="study")focusPractice=focusReviewCard;
  }
- if(initial||view==="labs")setView("study",!initial);
+ if(destination==="project-2029"&&item==="company"&&projectCompany(section)&&atlData().lastCompany!==section){
+  atlSave({lastCompany:section,lastCompanyAt:Date.now()});
+ }
+ if(destination==="interview"){
+  const id=item==="lesson"&&Object.hasOwn(byId,section)?section:"";
+  const question=interviewQuestions.find(entry=>entry.id===item);
+  iqFilters={part:question?.part||(id?partOf(id).number:0),category:"all",status:item==="revise"?"revise":"all",search:"",lesson:id};
+  iqReset(question?.id);
+  if(question||id||item==="revise")focusPractice=focusInterviewPrompt;
+ }
+ if(destination==="projects")selectedProject=projectTracks.find(project=>project.id===item)?.id||projectTracks[0].id;
+ const pinpoint=view==="labs"&&destination==="labs"&&section==="source"&&$(".labs-code-lines");
+ setView(workspaceViews.has(destination)?destination:"home",!initial&&!pinpoint&&!focusPractice,null);
+ focusPractice?.();
 }
+$("#main").addEventListener("click",event=>{
+ if(view!=="study"||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+ const anchor=event.target.closest('a[href^="#"]');
+ if(anchor?.hash===location.hash&&anchor.hash.startsWith(lessonHash(active)+"/")){
+  event.preventDefault();
+  routeStudyHash();
+ }
+});
+bindWorkspaceSearch();
 window.addEventListener("hashchange",()=>routeStudyHash());
 routeStudyHash(true);
+StudySync.start();

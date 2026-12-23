@@ -5,36 +5,56 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#182b2a">
 <title>Groundwork · Engineering Mastery</title>
-<meta name="description" content="A visual fifteen-part engineering mastery course from core Java to backend development and deployment.">
+<meta name="description" content="An interactive engineering course with visual lessons, recall practice, interview questions and guided backend projects.">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="groundwork-192.png">
 <link rel="apple-touch-icon" href="groundwork-192.png">
 <script src="theme.js"></script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="offline.css">
 <link rel="stylesheet" href="labs/labs.css">
+<link rel="stylesheet" href="atlassian/atlassian.css">
+<link rel="preload" as="image" href="atlassian/company-logos.svg">
+<link rel="stylesheet" href="workspace.css">
 </head>
 <body>
+<a href="#main" class="skip-link">Skip to content</a>
 <header class="topbar">
-  <button class="menu-toggle" id="menuToggle" aria-label="Open curriculum" aria-expanded="false">☰</button>
-  <a class="brand" href="#study" id="brandLink"><span class="brand-mark">g<span>.</span></span><span>groundwork<span class="brand-sub">ENGINEERING MASTERY</span></span></a>
-  <nav class="tabs" aria-label="Study views"><button data-view="roadmap" class="tab">Roadmap</button><button data-view="study" class="tab active">Study</button><button data-view="review" class="tab">Recall</button><button data-view="interview" class="tab">Interview</button><button data-view="projects" class="tab">Projects</button><button data-view="labs" class="tab">Labs</button><button data-view="progress" class="tab">Progress</button></nav>
-  <div class="top-progress"><span id="topCount">Loading course…</span><div class="tiny-track"><div id="topBar"></div></div></div>
-  <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode"><span id="themeIcon" aria-hidden="true">☾</span><span id="themeLabel">Dark</span></button>
+  <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open curriculum" aria-expanded="false" aria-controls="side">☰</button>
+  <a class="brand" href="#home" id="brandLink" aria-label="Groundwork home"><span class="brand-mark" aria-hidden="true">g<span>.</span></span><span>groundwork<span class="brand-sub">ENGINEERING MASTERY</span></span></a>
+  <nav class="tabs" aria-label="Study views"><a data-view="home" class="tab" href="#home">Home</a><a data-view="roadmap" class="tab" href="#roadmap">Roadmap</a><a data-view="study" class="tab" href="#study">Study</a><a data-view="review" class="tab" href="#review">Recall</a><a data-view="interview" class="tab" href="#interview">Interview</a><a data-view="projects" class="tab" href="#projects">Projects</a><a data-view="labs" class="tab" href="#labs">Labs</a><a data-view="progress" class="tab" href="#progress">Progress</a><a data-view="project-2029" class="tab" href="#project-2029" aria-label="Project 2029"><span class="career-tab-full">Project 2029</span><span class="career-tab-short" aria-hidden="true">2029</span></a></nav>
+  <div class="workspace-tools">
+    <button class="workspace-tool" id="syncOpen" type="button" aria-haspopup="dialog" title="Sync progress with your phone"><span class="tool-label">Sync</span><span class="sync-short" aria-hidden="true">↻</span></button>
+    <button class="workspace-tool" id="siteSearchOpen" type="button" aria-haspopup="dialog" aria-label="Search Groundwork" aria-keyshortcuts="Control+K Meta+K" title="Search Groundwork (Ctrl or ⌘ + K)"><span class="search-icon" aria-hidden="true"></span><span class="tool-label">Search</span></button>
+    <div id="offlineCourse" class="offline-course" hidden>
+      <button id="offlineDownload" class="workspace-tool" type="button" aria-label="Download for offline" title="Download for offline"><span aria-hidden="true">↓</span></button>
+      <span id="offlineStatus" role="status"></span>
+    </div>
+    <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode"><span id="themeIcon" aria-hidden="true">☾</span><span id="themeLabel">Dark</span></button>
+  </div>
 </header>
-<div id="offlineCourse" class="offline-course" hidden>
-  <button id="offlineDownload" type="button">Download for offline</button>
-  <span id="offlineStatus" role="status"></span>
-</div>
 <div class="shell">
   <aside id="side" class="sidebar" aria-label="Course curriculum">
     <div class="side-top"><div class="part-label"><span class="part-dot"></span><span id="partLabel">PART 01</span><span class="tag" id="partTag">JAVA 17</span></div><h2 id="partTitle">Core Java &amp; OOP</h2><p id="partSummary">Your engineering foundations</p><label class="part-select-label" for="partSelect">Course part</label><select id="partSelect" aria-label="Select course part"></select><label class="search"><span>⌕</span><input id="search" placeholder="Search all lessons..." aria-label="Search lessons across all parts"></label></div>
     <div id="curriculum"></div>
-    <div class="sidebar-end">Learn it. Trace it. Build it. Recall it.</div>
   </aside>
   <div id="scrim" class="scrim" hidden></div>
   <main id="main" tabindex="-1"></main>
 </div>
+<dialog id="siteSearch" class="site-search" aria-labelledby="siteSearchTitle">
+  <div class="site-search-head"><h2 id="siteSearchTitle">Search Groundwork</h2><button id="siteSearchClose" class="outline-btn" type="button" aria-label="Close search">×</button></div>
+  <label class="site-search-field"><span class="search-icon" aria-hidden="true"></span><input id="siteSearchInput" type="search" aria-label="Search lessons, questions, projects and labs" placeholder="Try Kafka, Java records, or Snip" autocomplete="off" autofocus></label>
+  <div id="siteSearchFilters" class="site-search-filters" aria-label="Filter search results"></div>
+  <p id="siteSearchStatus" class="small" aria-live="polite"></p>
+  <ul id="siteSearchResults" class="site-search-results"></ul>
+  <button id="siteSearchMore" class="outline-btn" type="button" hidden>Show more results</button>
+</dialog>
+<dialog id="syncDialog" class="site-search" aria-labelledby="syncTitle">
+  <div class="site-search-head"><h2 id="syncTitle">Sync progress</h2><button class="outline-btn" id="syncClose" type="button" aria-label="Close sync">×</button></div>
+  <div id="syncBody"></div>
+  <p id="syncStatus" class="small" role="status"></p>
+</dialog>
 <div id="toast" role="status"></div>
 <script src="lessons.js"></script>
 <script src="course-data.js"></script>
@@ -84,6 +104,7 @@
 <script src="deep-13.js"></script>
 <script src="deep-14.js"></script>
 <script src="deep-15.js"></script>
+<script src="atlassian/lessons.js"></script>
 <script src="mastery.js"></script>
 <script src="projects.js"></script>
 <script src="interview-ui.js"></script>
@@ -95,8 +116,24 @@
 <script src="labs/snip-practice.js"></script>
 <script src="labs/snip-screen-assets.js"></script>
 <script src="labs/snip-website.js"></script>
+<script src="labs/project-course.js"></script>
+<script src="labs/mood-source.js"></script>
+<script src="labs/stego-source.js"></script>
+<script src="labs/project-screens.js"></script>
+<script src="labs/mood-course.js"></script>
+<script src="labs/stego-course.js"></script>
 <script src="labs/labs-model.js"></script>
 <script src="labs/labs-ui.js"></script>
+<script src="atlassian/curriculum.js"></script>
+<script src="atlassian/model.js"></script>
+<script src="atlassian/mock-rounds.js"></script>
+<script src="atlassian/ui.js"></script>
+<script src="learning.js"></script>
+<script src="atlassian/company-plan.js"></script>
+<script src="atlassian/company-ui.js"></script>
+<script src="progress-store.js"></script>
+<script src="workspace.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 <script src="offline.js" defer></script>
 </body>

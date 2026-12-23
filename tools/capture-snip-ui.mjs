@@ -11,6 +11,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import vm from 'node:vm';
 
 const browserPath = process.argv[2];
+const projectBuilds = process.argv[3];
 if (!browserPath || !globalThis.WebSocket) throw new Error('Usage: node tools/capture-snip-ui.mjs <chrome-or-edge-path> (Node 22+)');
 const root = new URL('../dist/labs/',import.meta.url);
 const source = vm.runInNewContext(await fs.readFile(new URL('snip-source.js',root),'utf8')+'\nsnipSource;');
@@ -29,8 +30,35 @@ const destination = 'https://example.org/docs';
 const links = new Map();
 let releaseCreation;
 let releaseAnalytics;
+let selectedProject;
+const contentTypes={'.html':'text/html','.css':'text/css','.js':'application/javascript','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.json':'application/json'};
+async function classroomFrontend(request,response,target) {
+  if(request.method==='POST' && target.pathname==='/api/predict/image'){
+    request.resume();
+    response.writeHead(200,{'Content-Type':'application/json'});
+    response.end(JSON.stringify({verdict:'CLEAN',static_verdict:'CLEAN',dynamic_verdict:'CLEAN',details:['Classroom fixture · two clear example labels.']}));
+    return;
+  }
+  if(request.method==='POST' && target.pathname==='/api/explain/image'){
+    request.resume();
+    response.writeHead(200,{'Content-Type':'application/json'});
+    response.end(JSON.stringify({verdict:'CLEAN',confidence:78,method:'Grad-CAM',findings:['Classroom fixture. No inference was run for this capture.']}));
+    return;
+  }
+  if(request.method!=='GET' || target.pathname.startsWith('/api/')){response.writeHead(404).end();return;}
+  const root=path.resolve(projectBuilds,selectedProject,'frontend',selectedProject==='mood'?'build':'dist');
+  const requested=path.resolve(root,'.'+target.pathname);
+  const type=contentTypes[path.extname(requested)];
+  if(requested!==root && !requested.startsWith(root+path.sep)){response.writeHead(404).end();return;}
+  try{
+    const bytes=await fs.readFile(type?requested:path.join(root,'index.html'));
+    response.writeHead(200,{'Content-Type':type || 'text/html'});
+    response.end(bytes);
+  }catch{response.writeHead(404).end();}
+}
 const server = http.createServer(async (request,response) => {
   const target = new URL(request.url,'http://127.0.0.1');
+  if(projectBuilds) return classroomFrontend(request,response,target);
   const asset = assets.get(target.pathname);
   if (request.method==='GET' && asset) {
     response.writeHead(200,{'Content-Type':asset.type});
@@ -160,6 +188,80 @@ async function submit(sending,created) {
   await capture(created);
 }
 
+async function captureAdditional() {
+  const metadata={};
+  const selectors={
+    mood:{
+      onboard:'.landing-primary-button',today:'.landing-secondary-button',
+      log:'.flow-checkin',tag:'.coach-tag-button:not(.is-active)',
+      plan:'a[href="/plan"]',history:'a[href="/history"]'
+    },
+    stego:{analyze:'a[href="/analyze"]',xai:'a[href="/explain"]',file:'.file-drop-area',submit:'button[type="submit"]'}
+  };
+  async function open(route,ready){
+    await command('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+route});
+    await until(`location.pathname===${JSON.stringify(route)} && Boolean(document.querySelector(${JSON.stringify(ready)}))`);
+  }
+  async function snap(name){
+    const dimensions={width:1050,height:['today','result','explained'].includes(name)?960:760};
+    await command('Emulation.setDeviceMetricsOverride',{...dimensions,deviceScaleFactor:1,mobile:false});
+    await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+    await evaluate('Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished)).then(()=>true)');
+    const boxes=await evaluate(`(() => {
+      const boxes={};
+      for(const [key,selector] of Object.entries(${JSON.stringify(selectors[selectedProject])})){
+        for(const node of document.querySelectorAll(selector)){
+          const {x,y,width,height}=node.getBoundingClientRect();
+          if(width>0 && height>0 && x>=0 && y>=0 && x+width<=innerWidth && y+height<=innerHeight && !node.disabled){
+            boxes[key]=[x,y,width,height].map(n=>Math.round(n*10)/10); break;
+          }
+        }
+      }
+      return boxes;
+    })()`);
+    const id=selectedProject+'-'+name;
+    const screenshot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+    await fs.writeFile(new URL(id+'.png',shots),Buffer.from(screenshot.data,'base64'));
+    metadata[selectedProject].frames[name]={asset:'labs/screens/'+id+'.png',...dimensions,boxes};
+  }
+  for(const [project,commit] of Object.entries({mood:'6ce4c31344550eddb98263724bdb8a30511af333',stego:'d66c6cf0b9ec6ce028ae185754e07ca13701a9c0'})){
+    selectedProject=project;
+    metadata[project]={commit,frames:{}};
+    if(project==='mood'){
+      await open('/','.landing-primary-button'); await snap('landing');
+      await open('/onboarding','.onboarding-actions button'); await snap('onboarding');
+      await open('/dashboard','.flow-checkin'); await snap('today');
+      await open('/mood-cycle','.coach-tag-button'); await snap('mood');
+      await click(selectors.mood.tag); await snap('mood-selected');
+      await open('/plan','.plan-page'); await snap('plan');
+      await open('/history','main h1'); await snap('history');
+      continue;
+    }
+    const seedFile=()=>evaluate(`(() => {
+      const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+      const dt=new DataTransfer();
+      dt.items.add(new File([png],'lab-fixture.png',{type:'image/png'}));
+      const input=document.querySelector('input[type=file]');
+      input.files=dt.files;
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+      return true;
+    })()`);
+    await open('/','a[href="/analyze"]'); await snap('dashboard');
+    await open('/analyze','input[type=file]'); await snap('analyze');
+    await seedFile(); await until('!document.querySelector("button[type=submit]").disabled'); await snap('selected');
+    await click(selectors.stego.submit);
+    await until('document.body.innerText.includes("Classroom fixture")'); await snap('result');
+    await open('/explain','input[type=file]'); await seedFile(); await snap('explain');
+    await click(selectors.stego.submit);
+    await until('document.body.innerText.includes("78") || document.body.innerText.includes("Classroom fixture")');
+    await snap('explained');
+  }
+  await fs.writeFile(new URL('project-screens.js',root),'// Generated screenshot frames for the additional Labs courses.\nconst extraLabScreens = '+JSON.stringify(metadata,null,2)+';\n');
+  const media=Object.values(metadata).flatMap(project=>Object.values(project.frames).map(frame=>frame.asset));
+  await fs.writeFile(new URL('project-offline-media.json',root),JSON.stringify(media,null,2)+'\n');
+  console.log('Captured '+media.length+' MoodTracker and StegoGuard frontend states.');
+}
+
 try {
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -194,6 +296,9 @@ try {
       document.head.append(sheet);
     });`});
   await fs.mkdir(shots,{recursive:true});
+  if(projectBuilds){
+    await captureAdditional();
+  }else{
 
   await prepare();
   await capture('home');
@@ -232,6 +337,13 @@ try {
   await fs.writeFile(new URL('snip-screen-assets.js',root),'// Generated by tools/capture-snip-ui.mjs.\nconst snipScreenAssets = '+JSON.stringify(metadata,null,2)+';\n');
   await fs.writeFile(new URL('snip-offline-media.json',root),JSON.stringify(Object.values(frames).map(frame=>frame.asset),null,2)+'\n');
   console.log('Captured '+Object.keys(frames).length+' Snip states from '+source.commit.slice(0,12)+'.');
+  }
+  const media = [];
+  for (const name of ['snip-offline-media.json','project-offline-media.json']) {
+    try { media.push(...JSON.parse(await fs.readFile(new URL(name,root),'utf8'))); }
+    catch (error) { if (error.code!=='ENOENT') throw error; }
+  }
+  await fs.writeFile(new URL('offline-media.json',root),JSON.stringify(media,null,2)+'\n');
 } finally {
   socket?.close();
   releaseCreation?.();
